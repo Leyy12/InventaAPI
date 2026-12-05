@@ -8,14 +8,17 @@ it can handle. Each line says what the caller sees and what is left in the datab
 | Dependency | Limit | What the caller gets |
 |---|---|---|
 | Database: waiting for a free connection | 10 s (3 connections per server instance) | `500`/`503`, the request ends; nothing written |
-| Database: one statement | 15 s (also an idle transaction) | `500`/`503`; the transaction is rolled back |
+| Database: one statement in a transaction | 15 s (30 s for a transaction left idle) | `500`/`503`; the transaction is rolled back |
+| Database: any query (app-side limit) | 20 s | `500`/`503`; the connection is discarded, not reused |
 | Supabase Auth (checking a sign-in) | 15 s | `403` "Invalid or expired session. Please sign in again." |
 | PayMongo (creating a checkout) | 4 s per call, 12 s in total | `503`; the order is kept and checked with PayMongo again on the next try (a timeout is never taken to mean "not paid") |
 | Supabase Storage (product images) | 20 s | An error; the upload can be tried again |
 | Email (notifications and alerts) | 15 s | The action still succeeds; the email is skipped and logged (the bell notification is still saved) |
 
-The database limits are set in `functions/postgres-data-store.mjs`, with a test in
-`tests/supabase/postgres-data-store.test.mjs`. Before December 2026 there was no limit,
+The database limits are set in `functions/postgres-data-store.mjs`, with tests in
+`tests/supabase/postgres-data-store.test.mjs`. They are set inside each transaction
+(`SET LOCAL`), not as connection startup settings, because production connects
+through Supabase's pooler (Supavisor), which does not reliably pass those settings on. Before December 2026 there was no limit,
 and a request could wait until the platform killed it.
 
 ## Retries
