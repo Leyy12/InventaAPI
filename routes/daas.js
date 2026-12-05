@@ -1,7 +1,7 @@
 import express from 'express';
 import { getDataStore } from '../database/data-store.js';
 import { requirePaidSubscription, enforceRequestLimit } from '../middleware/planGate.js';
-import { authorizedProductIds, formatDaaSProduct, resolveCurrentCatalogProducts } from '../services/daas-catalog.js';
+import { authorizedProductIds, formatDaaSProduct, paginateCatalog, resolveCurrentCatalogProducts } from '../services/daas-catalog.js';
 import { createDaaSSecurity } from '../services/daas-security.js';
 import { createDaaSIntelligenceHandlers } from '../services/customer-intelligence-handlers.js';
 import { createRepeatGuard } from '../services/daas-repeat-guard.js';
@@ -192,27 +192,8 @@ router.get('/catalog', repeatGuard, authenticateApiKey, enforceRequestLimit, det
         // Pro/Enterprise plans are not capped and receive the full set by default.
         // ═══════════════════════════════════════════════════════════════════════════
         const isFreePlan = ['free', 'starter'].includes(String(req.userPlan).toLowerCase());
-
-        const totalBeforePage = products.length;
-        const maxPerPage = isFreePlan ? 50 : null; // null = no cap for paid plans
-        const requestedPage = parseInt(req.query.page, 10);
-        const requestedPerPage = parseInt(req.query.perPage, 10);
-
-        let perPage;
-        if (isFreePlan) {
-            // Free: never more than 50 products in a single response
-            perPage = (!isNaN(requestedPerPage) && requestedPerPage >= 1) ? Math.min(requestedPerPage, maxPerPage) : maxPerPage;
-        } else {
-            // Paid: allow an explicit page size (capped at 250 for safety), else all
-            perPage = (!isNaN(requestedPerPage) && requestedPerPage >= 1)
-                ? Math.min(requestedPerPage, 250)
-                : Math.max(totalBeforePage, 1);
-        }
-
-        const totalPages = Math.max(1, Math.ceil(totalBeforePage / perPage));
-        const page = (!isNaN(requestedPage) && requestedPage >= 1) ? Math.min(requestedPage, totalPages) : 1;
-        const startIndex = (page - 1) * perPage;
-        const pageSlice = products.slice(startIndex, startIndex + perPage);
+        const { totalBeforePage, maxPerPage, perPage, totalPages, page, startIndex, pageSlice } =
+            paginateCatalog(products, { isFreePlan, page: req.query.page, perPage: req.query.perPage });
         // productAvailability is the consumer-specific authorization timestamp map.
         // availableToConsumerSince = when THIS consumer gained access to THIS product.
         // This is authoritative for "new product" detection on the consumer side.

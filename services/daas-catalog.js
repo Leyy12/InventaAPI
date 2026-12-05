@@ -76,6 +76,31 @@ export async function resolveCurrentCatalogProducts({
   };
 }
 
+// Splits the catalog into pages. Free plans get at most 50 products per response
+// and page through the rest with ?page=N; paid plans get everything by default, or
+// an explicit ?perPage of up to 250. Out-of-range pages are moved into range.
+export function paginateCatalog(products, { isFreePlan, page: rawPage, perPage: rawPerPage } = {}) {
+  const totalBeforePage = products.length;
+  const maxPerPage = isFreePlan ? 50 : null; // null = no cap for paid plans
+  const requestedPage = parseInt(rawPage, 10);
+  const requestedPerPage = parseInt(rawPerPage, 10);
+
+  let perPage;
+  if (isFreePlan) {
+    perPage = (!isNaN(requestedPerPage) && requestedPerPage >= 1) ? Math.min(requestedPerPage, maxPerPage) : maxPerPage;
+  } else {
+    perPage = (!isNaN(requestedPerPage) && requestedPerPage >= 1)
+      ? Math.min(requestedPerPage, 250)
+      : Math.max(totalBeforePage, 1);
+  }
+
+  const totalPages = Math.max(1, Math.ceil(totalBeforePage / perPage));
+  const page = (!isNaN(requestedPage) && requestedPage >= 1) ? Math.min(requestedPage, totalPages) : 1;
+  const startIndex = (page - 1) * perPage;
+  const pageSlice = products.slice(startIndex, startIndex + perPage);
+  return { totalBeforePage, maxPerPage, perPage, totalPages, page, startIndex, pageSlice };
+}
+
 function variantIdentifier(variant) {
   return `${variant.flavor || ''}|${variant.size || ''}`;
 }
