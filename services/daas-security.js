@@ -1,7 +1,14 @@
 import { authenticateCredential, sendSecurityError } from './api-key-security.js';
 import { consumeAccountQuota } from './account-quota.js';
+import { setRateLimitHeaders, setRetryAfter, getAllowanceWarnings } from './usage-metrics.js';
 
-export function createDaaSSecurity({ getDb, clock = () => new Date(), cutoverAt = null, monthlyCutoverAt = null }) {
+// allowanceWarnings: () => checkAllowance (usage-metrics.js); emails at 80% / 100%.
+export function createDaaSSecurity({ getDb, clock = () => new Date(), cutoverAt = null, monthlyCutoverAt = null,
+  allowanceWarnings = getAllowanceWarnings }) {
+  const warn = (userId, usage) => {
+    if (!usage || !Number.isFinite(usage.limit) || !Number.isFinite(usage.used) || usage.used < usage.limit * 0.8) return;
+    void Promise.resolve().then(allowanceWarnings).then(check => check?.(userId, usage, clock())).catch(() => {});
+  };
   return {
     authenticateApiKey: async (req, res, next) => {
       req.startTime = Date.now();
@@ -36,10 +43,18 @@ export function createDaaSSecurity({ getDb, clock = () => new Date(), cutoverAt 
         req.requestUsage = result.usage;
         // Pro / Pro Max: the catalog route charges the variants it actually sends.
         req.productCharge = result.productCharge || null;
+        setRateLimitHeaders(res, result.usage);
+        warn(req.apiKeyData.userId, result.usage);
         delete req.apiCredential;
         return next();
       } catch (error) {
         delete req.apiCredential;
+        const quota = error?.details?.quota;
+        if (error?.status === 429 && quota) {
+          setRateLimitHeaders(res, quota);
+          setRetryAfter(res, quota.resetsAt, clock());
+          warn(req.apiKeyData.userId, quota);
+        }
         return sendSecurityError(res, error);
       }
     },

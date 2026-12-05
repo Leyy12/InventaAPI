@@ -431,7 +431,7 @@ test('route, scoped UI, server counter and URL-only wiring', () => {
   assert.doesNotMatch(trial, /localStorage|sessionStorage|updateDoc|setDoc/);
   assert.match(read('routes/daas.js'), /router\.get\('\/sales-feed', salesSwitch, authenticateApiKey, requirePaidSubscription, enforceRequestLimit/u);
   assert.match(read('services/account-quota.js'), /paidSubscriptionRequired && \(entitlement\.level < 1 \|\| entitlement\.activeTrial\)/u);
-  assert.ok(/max: 60/.test(read('server.js')));
+  assert.ok(/max: 60/.test(read('functions/system-limits.mjs')) && /DAAS_IP_LIMIT/.test(read('server.js')));
 });
 
 test('Free month rollover cannot grant access or mutate historical balance', async () => {

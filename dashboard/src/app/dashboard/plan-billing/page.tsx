@@ -8,6 +8,7 @@ import { requestAllowanceLabel, paidAllowanceLabel } from '@/config/plans';
 import { usePlanCatalog, useAccountRequestAllowance } from '@/lib/plan-request-policy';
 import SubscriptionModal from '@/components/subscription/SubscriptionModal';
 import FreeTrialContent from '@/components/subscription/FreeTrialContent';
+import PlanLimits from '@/components/subscription/PlanLimits';
 
 type PaidPlanId = 'pro' | 'pro_max';
 
@@ -153,6 +154,7 @@ export default function PlanBillingPage() {
         <PlanCard planId="pro_max" currentPlan={entitlement.plan} canPurchase={entitlement.canPurchaseProMax} onChoose={purchase} />
       </div>
     </section>
+    <PlanLimits currentPlan={trial ? 'free_trial' : entitlement.plan === 'Pro Max' ? 'pro_max' : entitlement.plan === 'Pro' ? 'pro' : null} />
     <SubscriptionModal isOpen={purchaseOpen} selectedPlan={purchasePlan} onClose={() => setPurchaseOpen(false)} />
   </div>;
 }

@@ -16,7 +16,7 @@ test('new checkouts request QR Ph only and Customer copy is provider-neutral', (
 test('route wiring uses revocation-aware Admin Auth and isolated checkout/webhook services', () => {
   const checkout = source('routes/checkout.js');
   assert.match(checkout, /getAuth\(\)\.verifyIdToken\(token, checkRevoked\)/u);
-  assert.match(checkout, /router\.post\('\/create-gcash', handlers\.checkout\)/u);
+  assert.match(checkout, /router\.post\('\/create-gcash', (?:allowFields\(\[[^\]]*\]\), )?handlers\.checkout\)/u);
   assert.match(checkout, /router\.get\('\/subscription-status', handlers\.status\)/u);
   assert.match(source('routes/webhooks.js'), /createPaymentWebhook/u);
   assert.doesNotMatch(source('routes/webhooks.js'), /metadata|fetchCheckoutSessionMetadata/u);
@@ -25,7 +25,7 @@ test('raw body capture precedes webhook route and regular JSON parsing', () => {
   const server = source('server.js');
   assert.match(server, /req\.rawBody = buf\.toString\('utf8'\)/u);
   assert.ok(server.indexOf('req.rawBody') < server.indexOf("app.use('/api/webhooks', webhooksRouter)"));
-  assert.ok(server.indexOf('req.rawBody') < server.indexOf("app.use(express.json({ limit: '10mb'"));
+  assert.ok(server.indexOf('req.rawBody') < server.indexOf("app.use(express.json({ limit: JSON_BODY_LIMIT"));
 });
 test('frontend sends bearer tokens without UID authority; backend confirmation gates success', () => {
   const checkout = source('dashboard/src/components/subscription/SubscriptionModal.tsx');

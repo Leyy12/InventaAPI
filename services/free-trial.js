@@ -4,6 +4,7 @@ import { normalizeSegment } from './product-contract.js';
 import { ApiSecurityError, validDocumentId, sendSecurityError, trialUsage, usageForToday } from './api-key-security.js';
 import { requestLimitPolicy, newRequestContract, promisedRequestAllowance, REQUEST_LIMIT_PLANS } from '../functions/request-limit-policy.mjs';
 import { authorizedProductIds } from './daas-catalog.js';
+import { TRIAL_DAYS } from '../functions/system-limits.mjs';
 
 export function createFreeTrialHandlers({ getDb, verifyIdToken, revokeRefreshTokens, clock = () => new Date() }) {
   const wrap = action => async (req, res) => {
@@ -75,7 +76,7 @@ export function createFreeTrialHandlers({ getDb, verifyIdToken, revokeRefreshTok
       if (contracts?.plans?.free_trial) throw new ApiSecurityError(503, 'TRIAL_UNAVAILABLE', 'Existing Trial promise requires review.');
       const segment = normalizeSegment(account.businessSegment);
       if (!segment) throw new ApiSecurityError(403, 'PLAN_SEGMENT_RESTRICTION', 'Account business segment requires review.');
-      const startedAt = now.toISOString(), expiresAt = new Date(now.getTime() + 7 * 86400000).toISOString();
+      const startedAt = now.toISOString(), expiresAt = new Date(now.getTime() + TRIAL_DAYS * 86400000).toISOString();
       tx.update(ref, { trialVersion: 1, hasUsedFreeTrial: true, trialConsumed: false,
         trialStartedAt: startedAt, trialExpiresAt: expiresAt, selectedSegment: segment });
       tx.set(contractsRef, { version: 1, plans: { ...contracts?.plans, free_trial: newRequestContract(requestLimits.free_trial) } });

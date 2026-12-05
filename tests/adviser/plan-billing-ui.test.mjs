@@ -184,7 +184,7 @@ function renderBilling(trialTree, overrides = {}) {
     '@/config/plans': { requestAllowanceLabel: limit => limit === null ? 'Unlimited account request quota' : `${limit} requests/day (UTC)`,
       paidAllowanceLabel: entitlement => entitlement?.activePro ? (entitlement.plan === 'Pro Max' ? '15,000 API requests per month for each segment' : '15,000 API requests per month') : null },
     '@/lib/plan-request-policy': { usePlanCatalog: () => ({ plans: planConfig, status: 'ready' }), useAccountRequestAllowance: () => 500 },
-    '@/components/subscription/SubscriptionModal': () => null,
+    '@/components/subscription/SubscriptionModal': () => null, '@/components/subscription/PlanLimits': () => null,
     '@/components/subscription/FreeTrialContent': ({ embedded }) => { assert.equal(embedded, true); return trialTree; },
   });
   const tree = expand(h.mount(Component));

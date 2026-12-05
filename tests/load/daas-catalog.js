@@ -13,13 +13,15 @@
 import http from 'k6/http';
 import { check } from 'k6';
 import { Counter } from 'k6/metrics';
-import { BASE_URL } from './config.js';
+import { BASE_URL, SUMMARY_TREND_STATS } from './config.js';
+import { summaryFiles } from './summary.js';
 
 if (!__ENV.API_KEY) throw new Error('Set your key: k6 run -e API_KEY=daas_v2_... tests/load/daas-catalog.js');
 const REQUESTS = Number(__ENV.REQUESTS || 40);
 const reused = new Counter('saved_copy_answers');
 
 export const options = {
+  summaryTrendStats: SUMMARY_TREND_STATS,
   scenarios: {
     paced: {
       executor: 'constant-arrival-rate', rate: 1, timeUnit: '3s',
@@ -40,4 +42,8 @@ export default function () {
     'status is 200': r => r.status === 200,
     'body is JSON': r => { try { r.json(); return true; } catch { return false; } },
   });
+}
+
+export function handleSummary(data) {
+  return summaryFiles(data, `daas-catalog${__ENV.PROFILE === 'live' ? '-live' : ''}`, 'DaaS catalog test');
 }

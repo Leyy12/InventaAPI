@@ -75,6 +75,7 @@ test('real billing current allowance and cards share verified values; unavailabl
     '@/lib/plan-request-policy': { useAccountRequestAllowance: () => ready ? 1000 : undefined,
       usePlanCatalog: () => ({ plans: config.plansForRequestLimits(ready ? { free_trial: null, pro: 1000, pro_max: null } : null), status: ready ? 'ready' : 'unavailable' }) },
     '@/components/subscription/SubscriptionModal': () => null, '@/components/subscription/FreeTrialContent': () => null,
+    '@/components/subscription/PlanLimits': () => null,
   });
   const expand = value => Array.isArray(value) ? value.map(expand) : value && typeof value === 'object'
     ? typeof value.type === 'function' ? expand(value.type(value.props)) : { ...value, props: { ...value.props, children: expand(value.props.children) } } : value;

@@ -15,9 +15,10 @@ const config = name => load('dashboard/src/config/plans.ts', `exports.${name}`, 
 const plans = config('plansForRequestLimits')({ free_trial: null, pro: 500, pro_max: null });
 const classes = node => String(node.props?.className ?? '').split(/\s+/u);
 
+const limitsTable = () => null;
 function cards(props = {}) {
   const h = hooks(), selected = [];
-  const component = load('dashboard/src/components/subscription/PlanCards.tsx', 'exports.default', h, {});
+  const component = load('dashboard/src/components/subscription/PlanCards.tsx', 'exports.default', h, { '@/components/subscription/PlanLimits': limitsTable });
   h.mount(component, { plans, onSelect: plan => selected.push(plan), ...props });
   return { h, selected, buttons: () => nodes(h.output, node => node.type === 'button') };
 }
@@ -34,8 +35,8 @@ test('each plan card is a flex column whose feature list grows, so every button 
     assert.equal(children.at(-1).type, 'button', 'the button is the last item of the card');
     assert.equal(children.filter(child => classes(child).includes('flex-1')).length, 1, 'one growing feature list');
   }
-  // The shared rate-limit note sits under the grid, not inside the Pro Max card.
-  const note = nodes(fixture.h.output, node => node.type === 'p' && text(node).includes('Standard security, abuse-prevention'));
+  // The shared limits table sits under the grid, not inside the Pro Max card.
+  const note = nodes(fixture.h.output, node => node.type === limitsTable);
   assert.equal(note.length, 1);
   assert.equal(nodes(grid[0], node => node === note[0]).length, 0);
   fixture.h.stop();

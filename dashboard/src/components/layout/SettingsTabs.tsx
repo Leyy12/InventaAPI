@@ -2,8 +2,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// Settings has two tabs: account settings and privacy (data and account deletion).
-const tabs = [{ name: "General", href: "/dashboard/settings" }, { name: "Privacy", href: "/dashboard/privacy" }];
+// Settings tabs: account settings, security (two-factor sign-in) and privacy (data and account deletion).
+const tabs = [{ name: "General", href: "/dashboard/settings" }, { name: "Security", href: "/dashboard/security" },
+  { name: "Privacy", href: "/dashboard/privacy" }];
 
 export default function SettingsTabs() {
   const pathname = usePathname();

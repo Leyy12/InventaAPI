@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/supabase/auth-context";
 import { reconcileReportSession, type ReportSession, type ReportSelection, type ReportSource } from "@/lib/reports";
 import { useCategoryUsage } from "@/lib/category-usage";
 import CatalogReportPanel from "@/components/reports/CatalogReportPanel";
+import ApiUsageHistory from "@/components/reports/ApiUsageHistory";
 
 function CatalogDataset({ session, onSelection }: { session: ReportSession; onSelection: (value: ReportSelection) => void }) {
   const [source, setSource] = useState<ReportSource>({ status: "loading", records: [] });
@@ -37,6 +38,9 @@ export default function AnalyticsPage() {
     <h1 className="text-3xl font-bold text-white">Analytics</h1>
     {loading ? <p role="status">Loading your account…</p> :
       !user || !appUser ? <p role="alert">Unable to load your account. Sign in again to view reports.</p> :
-      <AccountReports key={user.uid} uid={user.uid} plan={entitlement?.plan} preference={appUser.selectedSegment} />}
+      <>
+        <ApiUsageHistory user={user} />
+        <AccountReports key={user.uid} uid={user.uid} plan={entitlement?.plan} preference={appUser.selectedSegment} />
+      </>}
   </div>;
 }

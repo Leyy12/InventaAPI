@@ -29,3 +29,6 @@ export const CLOUD_OPTIONS = {
   name: __ENV.TEST_NAME || 'InventaAPI load test',
   distribution: { singapore: { loadZone: 'amazon:sg:singapore', percent: 100 } },
 };
+
+// Percentiles every summary reports (k6 leaves out p99 by default).
+export const SUMMARY_TREND_STATS = ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'];

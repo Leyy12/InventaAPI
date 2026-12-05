@@ -191,10 +191,18 @@ async function authenticate(req, verifyIdToken) {
     try {
         const decoded = await verifyIdToken(match[1]);
         return { uid: decoded.uid, token: decoded };
-    } catch {
+    } catch (error) {
+        // Two-factor sign-in states are passed on so the apps can ask for the code or setup.
+        if (error?.code === 'auth/mfa-required') throw new ClientDbError(401, 'mfa-required', error.message);
+        if (error?.code === 'auth/mfa-enrollment-required') throw new ClientDbError(403, 'mfa-enrollment-required', error.message);
         throw new ClientDbError(401, 'unauthenticated', 'Invalid or expired session.');
     }
 }
+
+const OP_FIELDS = Object.freeze({
+    get: ['op', 'path'], query: ['op', 'collection', 'filters', 'orderBy', 'limit'],
+    add: ['op', 'collection', 'data'], write: ['op', 'writes'],
+});
 
 export function createClientDbHandler({ getDb, verifyIdToken }) {
     return async (req, res) => {
@@ -202,6 +210,12 @@ export function createClientDbHandler({ getDb, verifyIdToken }) {
             const body = req.body || {};
             const db = getDb();
             const ctx = buildContext(db, await authenticate(req, verifyIdToken));
+            // Each operation takes exactly these fields; anything else is refused.
+            const allowed = OP_FIELDS[body.op];
+            if (allowed) {
+                const unknown = Object.keys(body).filter(key => !allowed.includes(key));
+                if (unknown.length) throw invalid(`Unknown field for ${body.op}: ${unknown.slice(0, 5).join(', ')}.`);
+            }
             switch (body.op) {
                 case 'get': return res.json(await readDoc(db, ctx, body));
                 case 'query': return res.json(await readQuery(db, ctx, body));

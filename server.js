@@ -34,6 +34,8 @@ import reportsRouter from './routes/reports.js';
 import playgroundRouter from './routes/playground.js';
 import clientDbRouter from './routes/client-db.js';
 import cronRouter from './routes/cron.js';
+import { responseFormat, notFound, errorHandler } from './services/response-format.js';
+import { LIMITS, APP_IP_LIMIT, DAAS_IP_LIMIT, JSON_BODY_LIMIT, WEBHOOK_BODY_LIMIT } from './functions/system-limits.mjs';
 
 
 
@@ -77,9 +79,14 @@ const allowedOrigins = [
 const daasCors = cors({
     origin: '*',
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key']
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key'],
+    // Browser apps may read the allowance headers (services/usage-metrics.js).
+    exposedHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset', 'Retry-After']
 });
 app.use('/daas/v1', daasCors);
+// One response format everywhere (services/response-format.js); before the rate
+// limiters so their 429s use it too.
+app.use(responseFormat);
 
 const restrictedCors = cors({
     origin: function(origin, callback) {
@@ -118,14 +125,12 @@ app.use((req, res, next) => {
 // one store or office share an IP, so 60 a minute signed them out after a few clicks.
 // The public product API (/daas/) keeps 60 a minute; plan quotas still apply to it.
 const appLimits = createIpRateLimiter({
-    windowMs: 60 * 1000, // 1 minute
-    max: 300,
+    ...APP_IP_LIMIT,
     publicImages: true,
-    message: 'Too many requests. Please try again after 1 minute. Maximum 300 requests per minute.',
+    message: `Too many requests. Please try again after 1 minute. Maximum ${APP_IP_LIMIT.max} requests per minute.`,
 });
 const daasLimits = createIpRateLimiter({
-    windowMs: 60 * 1000, // 1 minute
-    max: 60,
+    ...DAAS_IP_LIMIT,
 });
 app.use('/api/', appLimits.verifyClientIp, appLimits.limiter);
 app.use('/daas/', daasLimits.verifyClientIp, daasLimits.limiter);
@@ -141,7 +146,7 @@ app.use(compression());
 // processes the body. This ONLY applies to the /api/webhooks/* path.
 // ─────────────────────────────────────────────────────────────────────────────
 app.use('/api/webhooks', express.json({
-    limit: '1mb',
+    limit: WEBHOOK_BODY_LIMIT,
     verify: (req, res, buf) => {
         req.rawBody = buf.toString('utf8');
     },
@@ -151,8 +156,8 @@ app.use('/api/webhooks', express.json({
 app.use('/api/v1/product-media', productMediaRouter);
 
 // Express body parsers (for all other routes)
-app.use(express.json({ limit: '10mb' })); // Support larger base64 images if needed
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: JSON_BODY_LIMIT })); // Support larger base64 images if needed
+app.use(express.urlencoded({ extended: true, limit: JSON_BODY_LIMIT }));
 
 // --- Request Logging for Security Auditing ---
 app.use((req, res, next) => {
@@ -162,6 +167,7 @@ app.use((req, res, next) => {
 });
 
 // --- API Routing Hookup (Version 1) ---
+app.get('/api/v1/limits', (_req, res) => res.set('Cache-Control', 'public, max-age=300').json(LIMITS));
 app.get('/api/v1/system/status', createSystemSettingsHandlers({ getDb: () => getDataStore() }).publicStatus);
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/products', productsRouter);
@@ -228,14 +234,13 @@ app.get('/api', (req, res) => {
     });
 });
 
+// --- Unknown API paths: JSON 404 instead of Express's HTML page ---
+app.use(['/api', '/daas'], notFound);
+
 // --- Global Error Handling Middleware ---
-app.use((err, req, res, next) => {
-    console.error("[SERVER ERROR]", err.stack);
-    res.status(500).json({ 
-        error: "An internal server error occurred. Transaction halted for data safety.",
-        details: process.env.NODE_ENV === 'development' ? err.message : undefined
-    });
-});
+// Malformed or oversized bodies are 400/413 (the caller's mistake); anything else is a
+// 500 with the details in the server log only.
+app.use(errorHandler());
 
 // Start Server (only when running locally, not on Vercel Serverless)
 if (!process.env.VERCEL) {

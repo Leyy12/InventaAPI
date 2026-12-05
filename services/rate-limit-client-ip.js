@@ -47,7 +47,7 @@ export function createIpRateLimiter({
     windowMs = 60 * 1000,
     max = 60,
     publicImages = false,
-    message = 'Too many requests. Please try again after 1 minute to maintain system security. Maximum 60 requests per minute.',
+    message = `Too many requests. Please try again after ${windowMs / 60000 === 1 ? '1 minute' : `${windowMs / 60000} minutes`} to maintain system security. Maximum ${max} requests per ${windowMs / 60000 === 1 ? 'minute' : `${windowMs / 60000} minutes`}.`,
 } = {}) {
     const verifiedIp = Symbol('verified rate-limit client IP');
     const verifyClientIp = (req, res, next) => {

@@ -506,16 +506,30 @@ class WriteBatch {
 }
 
 const RETRYABLE = new Set(['40001', '40P01']);
+// A connection whose query timed out on the client side may still be busy on the
+// server: drop it instead of handing it to the next request.
+const brokenConnection = error => (error && /Query read timeout|Connection terminated/u.test(String(error.message)) ? error : undefined);
 
 export class PostgresDataStore {
     // projectId is the data identity label (DATA_PROJECT_ID: inventaapi-db or
     // inventaapi-staging) used by payment isolation (services/payment-isolation.js).
-    constructor({ connectionString, projectId, max = 3 }) {
+    // Fail cleanly instead of hanging: a request waits at most connectionTimeoutMs for
+    // a free connection (the pool has `max` per server instance), a statement inside a
+    // transaction runs at most statementTimeoutMs, and any query gets an answer within
+    // statementTimeoutMs + 5 s. Each error ends the request with a 5xx; an open
+    // transaction is rolled back, so nothing is half-written.
+    // The database limits are set with SET LOCAL inside each transaction, not as
+    // connection startup settings: production connects through Supabase's pooler
+    // (Supavisor), which does not reliably pass startup settings on.
+    constructor({ connectionString, projectId, max = 3, connectionTimeoutMs = 10000, statementTimeoutMs = 15000 }) {
         this.projectId = projectId;
+        this._statementTimeoutMs = Math.floor(statementTimeoutMs);
         this._pool = new pg.Pool({
             connectionString,
             max,
             idleTimeoutMillis: 10000,
+            connectionTimeoutMillis: connectionTimeoutMs,
+            query_timeout: this._statementTimeoutMs + 5000, // checked by the client, never sent to the server
             ssl: /localhost|127\.0\.0\.1/u.test(connectionString) ? false : { rejectUnauthorized: false },
         });
         this._pool.on('error', () => {});
@@ -538,22 +552,27 @@ export class PostgresDataStore {
 
     async _run(work) {
         const client = await this._pool.connect();
-        try { return await work(client); } finally { client.release(); }
+        let failure;
+        try { return await work(client); } catch (error) { failure = error; throw error; } finally { client.release(brokenConnection(failure)); }
     }
     _writeOne(work) { return this._transaction(work, 'read committed').then(WRITE_RESULT); }
 
     async _transaction(work, isolation = 'serializable') {
         const client = await this._pool.connect();
+        let failure;
         try {
-            await client.query(`begin isolation level ${isolation === 'serializable' ? 'serializable' : 'read committed'}`);
+            await client.query(`begin isolation level ${isolation === 'serializable' ? 'serializable' : 'read committed'};
+                set local statement_timeout = ${this._statementTimeoutMs};
+                set local idle_in_transaction_session_timeout = ${this._statementTimeoutMs * 2}`);
             const result = await work(client);
             await client.query('commit');
             return result;
         } catch (error) {
+            failure = error;
             await client.query('rollback').catch(() => {});
             throw error;
         } finally {
-            client.release();
+            client.release(brokenConnection(failure));
         }
     }
 
