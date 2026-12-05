@@ -1,0 +1,160 @@
+# InventaAPI – System Revision Checklist
+
+This list covers changes to the system only. Paper revisions are left out: Chapter 4 endpoints, references, RRL, diagrams, images, methodology, screenshots, recommendations, BMC and "n.d." citations.
+
+---
+
+## A. Security
+
+### 1. Email alerts for suspicious activity
+- [ ] Decide which events count as suspicious:
+  - [ ] Several failed logins in a row (for example, 5 in 10 minutes)
+  - [ ] Login from a new IP address or device
+  - [ ] API key used from a new or unusual IP address
+  - [ ] Sudden jump in requests (for example, more than 3× the key's usual hourly volume)
+  - [ ] Repeated 401/403/429 responses on one API key
+  - [ ] API key created, revoked or regenerated
+  - [ ] Password or email changed
+- [ ] Add a `security_events` table/collection (user, event type, IP, user agent, time, severity)
+- [ ] Record events from the auth, API-key and rate-limit middleware
+- [ ] Send alert emails through the existing `services/email-delivery.js` and `services/customer-notify.js`
+- [ ] Include in the email: what happened, when, IP/location, and a "This wasn't me" link (lock account and revoke key)
+- [ ] Throttle alerts (at most 1 email per event type per user every 15 minutes) so users aren't flooded
+- [ ] Notify the admin too, by email and in the admin panel (`routes/notifications.js`)
+- [ ] Add a security log page in the dashboard that lists recent events
+- [ ] Unit tests: each trigger fires, throttling works, email content is correct
+
+### 2. Multi-factor authentication (MFA)
+- [ ] Choose a method: TOTP authenticator app (recommended), with email OTP as a fallback
+- [ ] Turn on Supabase Auth MFA (TOTP), or build it with `otplib`
+- [ ] Add a setup page in the dashboard: QR code, then confirm with the first code
+- [ ] Generate one-time recovery codes (hashed, shown once)
+- [ ] Ask for the code at login when MFA is on
+- [ ] Also ask for MFA before sensitive actions: create/regenerate/revoke an API key, change plan or payment, delete the account, change password or email
+- [ ] Make MFA required for admin accounts
+- [ ] Rate-limit and lock out wrong codes (for example, 5 tries, then a 15-minute lockout)
+- [ ] Send email alerts when MFA is turned on or off (ties into item 1)
+- [ ] Tests: setup, login with and without a code, recovery code, lockout
+
+---
+
+## B. Usage and limits
+
+### 3. Usage count
+- [ ] Count requests per API key and per account: today, this month, all time
+- [ ] Count by endpoint and status code (2xx/4xx/5xx)
+- [ ] Show it in the customer dashboard:
+  - [ ] "X of Y requests used today" progress bar (Pro: 500/day)
+  - [ ] Products used vs. limit (Trial 50, Pro 7,500, Pro Max 15,000)
+  - [ ] Monthly variant allowance used (Pro 15,000, Pro Max 20,000)
+  - [ ] Daily/weekly usage chart
+- [ ] Show usage for every account in the admin panel (`services/admin-traffic.js`)
+- [ ] Return usage headers on every API response: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`
+- [ ] Add a `GET /api/account/usage` endpoint
+- [ ] Email warnings at 80% and 100% of the daily or monthly allowance
+- [ ] Check that the counts match `account_api_usage` and the API history records
+
+### 4. Define and show the limits (so they can be discussed)
+- [ ] Write the current limits in one place (a config file or settings page):
+  - [ ] IP rate limit: 300 requests/min general, 60 requests/min strict (`server.js`)
+  - [ ] Trial: 7 days, up to 50 products, 1 API key
+  - [ ] Pro: 500 requests/day, 7,500 products, 15,000 variants/month
+  - [ ] Pro Max: no daily request cap, 15,000 products, 20,000 variants/month
+  - [ ] Request body size: 1 MB / 10 MB
+  - [ ] Repeated-request guard window (`daas-repeat-guard.js`)
+- [ ] Show the limits on the pricing page, in the docs and in the dashboard
+- [ ] Return clear 429 responses (message, which limit, when it resets, `Retry-After` header)
+- [ ] Check that each limit is reached at the right number (499 → 500 OK, 501 → 429)
+
+---
+
+## C. Reliability and accuracy
+
+### 5. Load testing: full coverage and recorded results (items 6, 15, 20)
+Current state: smoke and load tests were run. The deployed 20-user test from the laptop failed (p95 2.75 s, p99 8.72 s, 90.92% checks passed). The Grafana Cloud run passed. The stress, spike and rate-limit scripts exist but have no recorded results.
+
+- [ ] Run every k6 script in `tests/load/` against local and deployed, and save the results:
+  - [ ] Smoke (`smoke.js`)
+  - [ ] Load (`load.js`), normal expected users
+  - [ ] Stress (`stress.js`), raise users until the system breaks; record the breaking point
+  - [ ] Spike (`spike.js`), sudden jump such as 5 → 100 users
+  - [ ] Rate limit (`rate-limit.js`), confirm 429s appear at the limit and not before
+  - [ ] DaaS catalog (`daas-catalog.js`), the main data endpoint
+  - [ ] Add a soak/endurance test (moderate load for 30–60 minutes) to find memory leaks and slowdowns
+- [ ] Cover all major endpoints: auth, products, catalog, API keys, reports, checkout and webhook (sandbox)
+- [ ] Record for each run: VUs, duration, total requests, requests/sec, avg/median/p90/p95/p99, error rate, checks passed
+- [ ] Failure concerns:
+  - [ ] Find out why the deployed laptop run failed (network vs. cold start vs. database)
+  - [ ] Reduce cold starts (keep-warm cron, smaller bundle, region next to Supabase)
+  - [ ] Add caching or indexes for slow queries
+  - [ ] Write down what happens on failure: timeouts, retries, error messages, no partial writes
+  - [ ] Re-run the failed test after the fixes and record before vs. after
+- [ ] Export Grafana dashboards and k6 summaries (JSON/HTML) as evidence
+- [ ] Update `docs/TEST-RESULTS.txt` with every result, passed or failed
+
+### 6. API accuracy and request consistency
+- [ ] Same request, same response: check repeated GETs return identical data
+- [ ] Data accuracy: check API output against the database for a sample of products (stock, price, variants)
+- [ ] Check that concurrent writes don't lose updates (stock, usage counters)
+- [ ] Check that each key only returns its own scoped and segment products
+- [ ] Use one consistent response format on every endpoint (success and error)
+- [ ] Use correct status codes (200/201/400/401/403/404/409/429/500)
+- [ ] Validate input on every write endpoint and reject unknown fields
+- [ ] Add an automated accuracy test (k6 checks or Jest) that compares responses against expected data
+- [ ] Record accuracy %: correct responses ÷ total requests
+
+---
+
+## D. Usability
+
+### 7. Improve the SUS score (currently 68, about average)
+- [ ] Find the low-scoring SUS questions and the respondent comments
+- [ ] Fix the main pain points, for example:
+  - [ ] Shorter, clearer onboarding (sign up → first API key → first request)
+  - [ ] Guided tour or tooltips on the dashboard
+  - [ ] Clearer error messages that say how to fix the problem
+  - [ ] Copyable code samples (cURL, JavaScript, Python) in the docs and playground
+  - [ ] Mobile-friendly layout, consistent buttons and labels
+  - [ ] Usage and limits visible at a glance (ties into item 3)
+- [ ] Run SUS again with the same or more respondents, aiming for at least 80
+- [ ] Compare the before and after scores
+
+---
+
+## E. Data and business features
+
+### 8. More specific inventory data
+- [ ] Add store-level data: store name, branch and location
+- [ ] Add store type: supermarket, convenience, pharmacy, hardware, membership/warehouse store
+- [ ] Make brand a filterable field (`?brand=`), plus a brand list endpoint
+- [ ] Add filters by store and by store type (`?store=`, `?store_type=membership`)
+- [ ] Add stock per store or branch, if available
+- [ ] Update the product contract, CSV import and admin catalog forms
+- [ ] Add a database migration with indexes on brand and store
+- [ ] Update the docs and playground examples
+
+### 9. Pay-as-you-go subscription
+- [ ] Set the pricing model, for example ₱X per 1,000 requests and/or per product variant, with no monthly fee
+- [ ] Add a PAYG plan in the entitlements, alongside Trial, Pro and Pro Max
+- [ ] Meter usage per billing period (reuse the usage count from item 3)
+- [ ] Choose a billing method:
+  - [ ] Prepaid credits (top up through PayMongo, deducted per request), recommended because it's simpler and avoids unpaid bills
+  - [ ] Or postpaid, with a monthly invoice generated from usage
+- [ ] Show remaining balance, cost so far and estimated monthly cost in the dashboard
+- [ ] Email low-balance warnings at 20% and 0%
+- [ ] Decide what happens at zero balance: block with 402/429 plus a clear message
+- [ ] Let users set a spending cap
+- [ ] Update the pricing page, `services/payment-contract.js` and checkout/webhook
+- [ ] Tests: metering accuracy, deductions, top-up, zero balance, switching plans
+
+---
+
+## Suggested order
+
+1. Load testing fixes and full results (5): known failures with no recorded results yet
+2. Usage count and limits (3, 4): Pay-as-you-go and the alerts depend on them
+3. MFA (2) and suspicious-activity alerts (1)
+4. API accuracy tests (6)
+5. Specific inventory data (8)
+6. Pay-as-you-go (9)
+7. Usability fixes, then a second SUS test (7), done last so it covers every change
