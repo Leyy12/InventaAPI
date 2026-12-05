@@ -1,8 +1,10 @@
 // SPIKE TEST: traffic jumps suddenly from 5 to 150 users, then drops. Does the server recover?
-import { CLOUD_OPTIONS } from './config.js';
+import { CLOUD_OPTIONS, SUMMARY_TREND_STATS } from './config.js';
 import { visitPages } from './requests.js';
+import { summaryFiles } from './summary.js';
 
 export const options = {
+  summaryTrendStats: SUMMARY_TREND_STATS,
   cloud: CLOUD_OPTIONS,
   stages: [
     { duration: '30s', target: 5 },
@@ -18,3 +20,7 @@ export const options = {
 };
 
 export default visitPages;
+
+export function handleSummary(data) {
+  return summaryFiles(data, `spike${__ENV.PROFILE === 'live' ? '-live' : ''}`, 'Spike test (pages)');
+}

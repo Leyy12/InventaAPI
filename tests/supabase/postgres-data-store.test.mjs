@@ -144,3 +144,16 @@ test('document ids order and page by their bytes, whatever the database collatio
     const after = await db.collection('contact_inquiries').where(FieldPath.documentId(), '>', 'DJ875a').orderBy(FieldPath.documentId()).get();
     assert.deepEqual(after.docs.map(doc => doc.id), expected.slice(expected.indexOf('DJ875a') + 1));
 });
+
+test('a slow statement and a full pool fail with an error instead of hanging', { skip }, async () => {
+    const slow = new PostgresDataStore({ connectionString: url, projectId: 'inventaapi-staging', statementTimeoutMs: 200 });
+    await assert.rejects(slow._run(client => client.query('select pg_sleep(2)')), error => error.code === '57014');
+    await slow.terminate();
+    const busy = new PostgresDataStore({ connectionString: url, projectId: 'inventaapi-staging', max: 1, connectionTimeoutMs: 200 });
+    let release;
+    const holding = busy._run(() => new Promise(resolve => { release = resolve; }));
+    const started = Date.now();
+    await assert.rejects(busy.collection('users').doc('u1').get(), /timeout/iu);
+    assert.ok(Date.now() - started < 2000, 'gave up after about 200 ms');
+    release(); await holding; await busy.terminate();
+});

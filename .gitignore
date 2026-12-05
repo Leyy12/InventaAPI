@@ -17,3 +17,4 @@ scripts/temp-*.mjs
 
 .vercel
 .env*.local
+tests/load/local/.accounts.json

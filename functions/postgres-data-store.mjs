@@ -510,12 +510,19 @@ const RETRYABLE = new Set(['40001', '40P01']);
 export class PostgresDataStore {
     // projectId is the data identity label (DATA_PROJECT_ID: inventaapi-db or
     // inventaapi-staging) used by payment isolation (services/payment-isolation.js).
-    constructor({ connectionString, projectId, max = 3 }) {
+    // Fail cleanly instead of hanging: a request waits at most connectionTimeoutMs for
+    // a free connection (the pool has `max` per server instance) and a statement runs
+    // at most statementTimeoutMs. Either error ends the request with a 5xx; an open
+    // transaction is rolled back, so nothing is half-written.
+    constructor({ connectionString, projectId, max = 3, connectionTimeoutMs = 10000, statementTimeoutMs = 15000 }) {
         this.projectId = projectId;
         this._pool = new pg.Pool({
             connectionString,
             max,
             idleTimeoutMillis: 10000,
+            connectionTimeoutMillis: connectionTimeoutMs,
+            statement_timeout: statementTimeoutMs,
+            idle_in_transaction_session_timeout: statementTimeoutMs,
             ssl: /localhost|127\.0\.0\.1/u.test(connectionString) ? false : { rejectUnauthorized: false },
         });
         this._pool.on('error', () => {});
