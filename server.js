@@ -34,6 +34,7 @@ import reportsRouter from './routes/reports.js';
 import playgroundRouter from './routes/playground.js';
 import clientDbRouter from './routes/client-db.js';
 import cronRouter from './routes/cron.js';
+import { responseFormat, notFound, errorHandler } from './services/response-format.js';
 import { LIMITS, APP_IP_LIMIT, DAAS_IP_LIMIT, JSON_BODY_LIMIT, WEBHOOK_BODY_LIMIT } from './functions/system-limits.mjs';
 
 
@@ -83,6 +84,9 @@ const daasCors = cors({
     exposedHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset', 'Retry-After']
 });
 app.use('/daas/v1', daasCors);
+// One response format everywhere (services/response-format.js); before the rate
+// limiters so their 429s use it too.
+app.use(responseFormat);
 
 const restrictedCors = cors({
     origin: function(origin, callback) {
@@ -230,14 +234,13 @@ app.get('/api', (req, res) => {
     });
 });
 
+// --- Unknown API paths: JSON 404 instead of Express's HTML page ---
+app.use(['/api', '/daas'], notFound);
+
 // --- Global Error Handling Middleware ---
-app.use((err, req, res, next) => {
-    console.error("[SERVER ERROR]", err.stack);
-    res.status(500).json({ 
-        error: "An internal server error occurred. Transaction halted for data safety.",
-        details: process.env.NODE_ENV === 'development' ? err.message : undefined
-    });
-});
+// Malformed or oversized bodies are 400/413 (the caller's mistake); anything else is a
+// 500 with the details in the server log only.
+app.use(errorHandler());
 
 // Start Server (only when running locally, not on Vercel Serverless)
 if (!process.env.VERCEL) {

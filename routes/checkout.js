@@ -4,6 +4,7 @@ import { getDataStore } from '../database/data-store.js';
 import { createPaymentHandlers } from '../services/payment-checkout.js';
 import { createPaymongoCheckout, expirePaymongoCheckout } from '../services/paymongo-checkout.js';
 import { paymentConfiguration } from '../services/payment-contract.js';
+import { allowFields } from '../services/response-format.js';
 
 const router = express.Router();
 const handlers = createPaymentHandlers({
@@ -19,6 +20,6 @@ const handlers = createPaymentHandlers({
   expireSession: args => expirePaymongoCheckout({ ...args, request: globalThis.fetch }),
   report: issue => console.error('[PAYMENT CHECKOUT]', issue),
 });
-router.post('/create-gcash', handlers.checkout);
+router.post('/create-gcash', allowFields(['plan', 'requestPolicyVersion']), handlers.checkout);
 router.get('/subscription-status', handlers.status);
 export default router;

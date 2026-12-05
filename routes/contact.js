@@ -1,5 +1,6 @@
 import express from 'express';
 import { getDataStore } from '../database/data-store.js';
+import { allowFields } from '../services/response-format.js';
 
 // Data lives in the Supabase database (database/data-store.js).
 let adminDb = null;
@@ -17,7 +18,7 @@ const router = express.Router();
 // Writes to the contact_inquiries collection via Admin SDK.
 // Global rate limiter (60 req/min per IP) applies at /api/ level.
 // =====================================================
-router.post('/', async (req, res) => {
+router.post('/', allowFields(['fullName', 'email', 'company', 'message']), async (req, res) => {
   const { fullName, email, company, message } = req.body || {};
 
   // ── Validation ────────────────────────────────────────

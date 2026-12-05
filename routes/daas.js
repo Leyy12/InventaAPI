@@ -10,7 +10,7 @@ import { chargeMonthlyProducts } from '../services/paid-monthly-quota.js';
 import { identifyConsumer, recordConsumer, consumerBlockedError, CONSUMER_COLLECTION } from '../services/api-consumers.js';
 import { getSecurityAlerts } from '../services/security-alerts.js';
 import { usageMeter, setRateLimitHeaders, getAllowanceWarnings } from '../services/usage-metrics.js';
-import { sendSecurityError } from '../services/api-key-security.js';
+import { sendSecurityError, ApiSecurityError } from '../services/api-key-security.js';
 import { REPEAT_GUARD_WINDOW_MS } from '../functions/system-limits.mjs';
 
 // Data lives in the Supabase database (database/data-store.js).
@@ -79,7 +79,26 @@ const consumerTelemetry = req => req.consumer ? {
     consumerDomain: req.consumer.domain, consumerIp: req.consumer.ip, newConsumer: req.consumer.isNew === true,
 } : {};
 
-router.get('/catalog', repeatGuard, authenticateApiKey, enforceRequestLimit, detectConsumer, async (req, res) => {
+// Query parameters are checked before the request is counted: page and perPage must be
+// whole numbers of 1 or more, and segment one of the three segments. Before this, a bad
+// value was silently replaced (page=0 meant page 1, an unknown segment returned nothing).
+const PAGE_NUMBER = /^[1-9][0-9]{0,8}$/u;
+function validateCatalogQuery(req, res, next) {
+    const first = name => (Array.isArray(req.query[name]) ? req.query[name][0] : req.query[name]);
+    for (const name of ['page', 'perPage']) {
+        const value = first(name);
+        if (value !== undefined && !PAGE_NUMBER.test(String(value))) {
+            return sendSecurityError(res, new ApiSecurityError(400, 'INVALID_PAGE', `${name} must be a whole number of 1 or more.`));
+        }
+    }
+    const segment = first('segment');
+    if (segment !== undefined && String(segment).trim() && !normalizeSegment(String(segment))) {
+        return sendSecurityError(res, new ApiSecurityError(400, 'INVALID_SEGMENT', 'segment must be Grocery, Pharmacy or Hardware.'));
+    }
+    return next();
+}
+
+router.get('/catalog', repeatGuard, authenticateApiKey, validateCatalogQuery, enforceRequestLimit, detectConsumer, async (req, res) => {
     try {
         const linkedVariantSelections = req.apiKeyData.linkedVariantSelections || {};
         // A repeated ?search= arrives as an array; use the first value so .trim() never throws.
@@ -227,7 +246,8 @@ router.get('/catalog', repeatGuard, authenticateApiKey, enforceRequestLimit, det
         }
 
         const totalPages = Math.max(1, Math.ceil(totalBeforePage / perPage));
-        const page = (!isNaN(requestedPage) && requestedPage >= 1) ? Math.min(requestedPage, totalPages) : 1;
+        // A page past the end is empty (hasNextPage false), never the last page again.
+        const page = (!isNaN(requestedPage) && requestedPage >= 1) ? requestedPage : 1;
         const startIndex = (page - 1) * perPage;
         const pageSlice = products.slice(startIndex, startIndex + perPage);
         // productAvailability is the consumer-specific authorization timestamp map.

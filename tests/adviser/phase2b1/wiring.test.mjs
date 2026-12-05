@@ -16,7 +16,7 @@ test('new checkouts request QR Ph only and Customer copy is provider-neutral', (
 test('route wiring uses revocation-aware Admin Auth and isolated checkout/webhook services', () => {
   const checkout = source('routes/checkout.js');
   assert.match(checkout, /getAuth\(\)\.verifyIdToken\(token, checkRevoked\)/u);
-  assert.match(checkout, /router\.post\('\/create-gcash', handlers\.checkout\)/u);
+  assert.match(checkout, /router\.post\('\/create-gcash', (?:allowFields\(\[[^\]]*\]\), )?handlers\.checkout\)/u);
   assert.match(checkout, /router\.get\('\/subscription-status', handlers\.status\)/u);
   assert.match(source('routes/webhooks.js'), /createPaymentWebhook/u);
   assert.doesNotMatch(source('routes/webhooks.js'), /metadata|fetchCheckoutSessionMetadata/u);
