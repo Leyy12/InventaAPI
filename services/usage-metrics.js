@@ -9,11 +9,11 @@
 //
 // Counting is best effort: a failed count never fails the request.
 import { getSecurityAlerts } from './security-alerts.js';
+import { REJECTION_ALERT_THRESHOLD, SPIKE_MIN_REQUESTS, SPIKE_FACTOR } from '../functions/system-limits.mjs';
 
 export const USAGE_COLLECTION = 'api_usage_daily';
-export const REJECTION_THRESHOLD = 50;
-export const SPIKE_MIN_REQUESTS = 100;
-export const SPIKE_FACTOR = 3;
+export const REJECTION_THRESHOLD = REJECTION_ALERT_THRESHOLD;
+export { SPIKE_MIN_REQUESTS, SPIKE_FACTOR };
 const BASELINE_DAYS = 7;
 
 export const utcDay = date => date.toISOString().slice(0, 10);

@@ -12,11 +12,12 @@
 //   POST   /api/v1/auth/mfa/recover { code } use a code instead of the authenticator
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { trustedRateLimitIp } from './rate-limit-client-ip.js';
+import { MFA_RECOVERY_MAX_FAILED, MFA_RECOVERY_LOCK_MS } from '../functions/system-limits.mjs';
 
 export const RECOVERY_COLLECTION = 'mfa_recovery_codes';
 export const RECOVERY_CODE_COUNT = 10;
-export const MAX_FAILED_ATTEMPTS = 5;
-export const LOCK_MS = 15 * 60 * 1000;
+export const MAX_FAILED_ATTEMPTS = MFA_RECOVERY_MAX_FAILED;
+export const LOCK_MS = MFA_RECOVERY_LOCK_MS;
 // No 0/O, 1/I/L: codes are typed from paper.
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 

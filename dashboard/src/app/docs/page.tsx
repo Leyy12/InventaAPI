@@ -1,5 +1,9 @@
 import Link from 'next/link';
 import CodeSnippet from '@/components/shared/CodeSnippet';
+import PlanLimits from '@/components/subscription/PlanLimits';
+import { LIMITS } from '../../../../functions/system-limits.mjs';
+
+const daasIp = LIMITS.rateLimits.find(r => r.id === 'daas_ip')!.max;
 
 const card = 'glass-card rounded-xl border border-slate-700 p-6 space-y-3';
 const h2 = 'text-xl font-semibold text-white';
@@ -99,13 +103,16 @@ x-api-key: YOUR_API_KEY`}</pre>
         <li>Each variant counts <strong>once per app per month</strong>. Syncing the same products again from the same website or server is free: a key with 5 products that gains a 6th uses 6, not 11. The same products sent to a different website or server count again for that app.</li>
         <li>Apps are detected automatically, with nothing to register: a website by its domain (the browser&apos;s <code>Origin</code> / <code>Referer</code>), otherwise a server or app by its IP range. Every call is listed in the request history with its source; the first call from a new source is marked &quot;New app&quot;.</li>
         <li>On the API Keys page, <strong>Apps using your API key</strong> lists every detected app. Block one you don&apos;t recognise: its calls then get <code>403 CONSUMER_BLOCKED</code>.</li>
-        <li>Pro: 15,000 per month. Pro Max: 20,000 per month, <strong>shared</strong> by Grocery, Pharmacy and Hardware. Your Overview shows how much each segment used.</li>
+        <li>Pro: {LIMITS.plans.pro.monthlyProducts.toLocaleString('en-US')} per month. Pro Max: {LIMITS.plans.pro_max.monthlyProducts.toLocaleString('en-US')} per month, <strong>shared</strong> by Grocery, Pharmacy and Hardware. Your Overview shows how much each segment used.</li>
         <li>When fewer are left than a page needs, only what fits is sent and <code>quotaLimited</code> is set. Once nothing is left, calls get <code>429</code> until the 1st of next month (UTC).</li>
-        <li>Searches with no results use nothing. The same request repeated within 2 seconds reuses the first answer and is not counted again. Each IP address can also make up to 60 requests per minute.</li>
+        <li>Searches with no results use nothing. The same request repeated within {LIMITS.requests.repeatWindowSeconds} seconds reuses the first answer and is not counted again. Each IP address can also make up to {daasIp} requests per minute.</li>
         <li>The Free Trial has no monthly allowance: calls do not use up products or shorten the Trial. After the Trial ends, protected API access pauses until a paid plan is active.</li>
       </ul>
       <p>Your current usage is on the dashboard Overview and the API Keys page. In the request history you can tick rows (or Select all) and delete them, or Clear all; this only removes them from your view. Key Name in request history is the key alias recorded at request time; older records may have unavailable fields.</p>
     </section>
+
+    <div id="limits"><PlanLimits title="Limits" /></div>
+    <p className="text-sm">The same numbers are available as JSON from <code>GET /api/v1/limits</code> (no key needed).</p>
 
     <section className={card}>
       <h2 className={h2}>Errors</h2>
@@ -113,7 +120,7 @@ x-api-key: YOUR_API_KEY`}</pre>
       <ul className="list-disc pl-5 space-y-1">
         <li><code>401</code>: invalid, revoked or missing key.</li>
         <li><code>403 UPGRADE_REQUIRED</code>: no active Trial or paid plan. <code>403 CONSUMER_BLOCKED</code>: the key owner blocked this website or app. Other <code>403</code>: account, plan or product scope denied.</li>
-        <li><code>429</code>: the monthly product allowance is used up, or too many requests from one IP address (60 per minute). Respect the reset time in <code>quota</code> or the <code>Retry-After</code> header.</li>
+        <li><code>429</code>: the monthly product allowance is used up, or too many requests from one IP address ({daasIp} per minute). Respect the reset time in <code>quota</code> or the <code>Retry-After</code> header.</li>
         <li>503 with QUOTA_CUTOVER_PENDING: paid account activation hold. Other <code>500</code>/<code>503</code>: server or verification unavailable.</li>
         <li><code>400</code>: malformed sale or date range. <code>409</code>: conflicting sale reference.</li>
       </ul>

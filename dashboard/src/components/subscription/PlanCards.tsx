@@ -1,6 +1,7 @@
 "use client";
 
 import type { PlanId, plansForRequestLimits } from "@/config/plans";
+import PlanLimits from "@/components/subscription/PlanLimits";
 
 type PlanCatalog = ReturnType<typeof plansForRequestLimits>;
 
@@ -105,7 +106,7 @@ export default function PlanCards({ plans, onSelect, isDisabled = () => false, c
           {button("pro_max", "bg-white/5 hover:bg-white/10 border border-white/10")}
         </div>
       </div>
-      <p className="mt-8 text-center text-xs text-slate-500">Standard security, abuse-prevention, and IP rate limits apply to every plan.</p>
+      <PlanLimits title="Limits by plan" className="mt-8" />
     </>
   );
 }

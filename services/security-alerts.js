@@ -15,11 +15,12 @@
 // Emails are throttled per account and alert type, so an attacker cannot flood an
 // inbox. Alerting is best effort: it never blocks or undoes the action itself.
 import { createHash } from 'node:crypto';
+import { FAILED_LOGIN_WINDOW_MS, FAILED_LOGIN_ALERT_THRESHOLD } from '../functions/system-limits.mjs';
 
 export const EVENTS_COLLECTION = 'security_events';
 export const STATE_COLLECTION = 'security_state';
-export const FAILED_LOGIN_WINDOW_MS = 15 * 60 * 1000;
-export const FAILED_LOGIN_THRESHOLD = 5;
+export { FAILED_LOGIN_WINDOW_MS };
+export const FAILED_LOGIN_THRESHOLD = FAILED_LOGIN_ALERT_THRESHOLD;
 const THROTTLE_MS = 15 * 60 * 1000;
 const LONG_THROTTLE_MS = 60 * 60 * 1000;
 const MAX_DEVICES = 20, MAX_SESSIONS = 50;

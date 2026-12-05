@@ -11,6 +11,7 @@ import { identifyConsumer, recordConsumer, consumerBlockedError, CONSUMER_COLLEC
 import { getSecurityAlerts } from '../services/security-alerts.js';
 import { usageMeter, setRateLimitHeaders, getAllowanceWarnings } from '../services/usage-metrics.js';
 import { sendSecurityError } from '../services/api-key-security.js';
+import { REPEAT_GUARD_WINDOW_MS } from '../functions/system-limits.mjs';
 
 // Data lives in the Supabase database (database/data-store.js).
 let adminDb = null;
@@ -27,7 +28,7 @@ router.use(usageMeter());
 const { authenticateApiKey } = createDaaSSecurity({ getDb });
 const intelligence = createDaaSIntelligenceHandlers({ getDb });
 // The same request repeated within 2 seconds reuses the first answer (not counted twice).
-const repeatGuard = createRepeatGuard({ windowMs: 2000 });
+const repeatGuard = createRepeatGuard({ windowMs: REPEAT_GUARD_WINDOW_MS });
 
 // DaaS Health Check
 router.get('/health', (req, res) => {

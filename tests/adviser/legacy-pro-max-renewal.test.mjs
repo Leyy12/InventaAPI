@@ -426,7 +426,7 @@ test('actual personalized Billing cards match renewed legacy Unlimited and genui
     providerHooks.mount(module.PlanRequestPolicyProvider); await flush(); context.value = providerHooks.output.props.value;
     const h = hooks(), Billing = load('dashboard/src/app/dashboard/plan-billing/page.tsx', 'PlanBillingPage', h, {
       'next/link': 'a', 'lucide-react': icons, '@/config/plans': config, '@/lib/plan-request-policy': module,
-      '@/lib/supabase/auth-context': { useAuth: () => auth }, '@/components/subscription/SubscriptionModal': () => null, '@/components/subscription/FreeTrialContent': () => null });
+      '@/lib/supabase/auth-context': { useAuth: () => auth }, '@/components/subscription/SubscriptionModal': () => null, '@/components/subscription/FreeTrialContent': () => null, '@/components/subscription/PlanLimits': () => null });
     const tree = expand(h.mount(Billing)), card = nodes(tree, node => node.type === 'article').find(node => /Pro Max/.test(text(node)));
     // Renewed Pro Max (legacy or new contract) counts requests monthly per segment, and the
     // Billing page shows that same allowance on the card and in the current-plan summary.

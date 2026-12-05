@@ -25,7 +25,7 @@ test('raw body capture precedes webhook route and regular JSON parsing', () => {
   const server = source('server.js');
   assert.match(server, /req\.rawBody = buf\.toString\('utf8'\)/u);
   assert.ok(server.indexOf('req.rawBody') < server.indexOf("app.use('/api/webhooks', webhooksRouter)"));
-  assert.ok(server.indexOf('req.rawBody') < server.indexOf("app.use(express.json({ limit: '10mb'"));
+  assert.ok(server.indexOf('req.rawBody') < server.indexOf("app.use(express.json({ limit: JSON_BODY_LIMIT"));
 });
 test('frontend sends bearer tokens without UID authority; backend confirmation gates success', () => {
   const checkout = source('dashboard/src/components/subscription/SubscriptionModal.tsx');

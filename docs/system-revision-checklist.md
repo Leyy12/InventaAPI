@@ -62,17 +62,20 @@ This list covers changes to the system only. Paper revisions are left out: Chapt
 - [x] Release: `api_usage_daily` migration applied
 - [ ] Check after deploy that the counts match `account_api_usage` and the API history
 
-### 4. Define and show the limits (so they can be discussed)
-- [ ] Write the current limits in one place (a config file or settings page):
-  - [ ] IP rate limit: 300 requests/min general, 60 requests/min strict (`server.js`)
-  - [ ] Trial: 7 days, up to 50 products, 1 API key
-  - [ ] Pro: 500 requests/day, 7,500 products, 15,000 variants/month
-  - [ ] Pro Max: no daily request cap, 15,000 products, 20,000 variants/month
-  - [ ] Request body size: 1 MB / 10 MB
-  - [ ] Repeated-request guard window (`daas-repeat-guard.js`)
-- [ ] Show the limits on the pricing page, in the docs and in the dashboard
+### 4. Define and show the limits (so they can be discussed) ✅
+- [x] Write the current limits in one place: `functions/system-limits.mjs` (the enforcing code imports its numbers from it; `GET /api/v1/limits` returns them as JSON)
+  - [x] IP rate limit: 300 requests/min for `/api`, 60 requests/min for `/daas` (per IP)
+  - [x] Trial: 7 days, up to 50 products, 1 API key, no allowance used
+  - [x] Pro: 1 key, up to 7,500 products on it, 15,000 products delivered/month (each variant counts as one). The old "500 requests/day" no longer applies to paid plans
+  - [x] Pro Max: 1 key across 3 segments, up to 15,000 products on it, 20,000 products delivered/month (shared)
+  - [x] Request body size: 1 MB (payment webhooks) / 10 MB (everything else)
+  - [x] Repeated-request guard window: 2 seconds
+  - [x] Sign-in and security limits (verification emails, recovery codes, failed-login alerts, usage alerts)
+- [x] Show the limits on the pricing page (landing page plan cards), in the docs (`/docs#limits`) and in the dashboard (Plan & Billing, with "Your plan" marked)
 - [x] Return clear 429 responses (message, which limit, when it resets, `Retry-After` header)
-- [ ] Check that each limit is reached at the right number (499 → 500 OK, 501 → 429)
+- [x] Check that each limit is reached at the right number: `tests/supabase/limits.test.mjs` (daily allowance 499 → 500 OK, 501 → 429; Pro 15,000 / Pro Max 20,000 products; IP 60 and 300 per minute; Trial 50 products; 2-second repeat window)
+
+Details: [docs/limits.md](limits.md).
 
 ---
 

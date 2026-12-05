@@ -34,6 +34,7 @@ import reportsRouter from './routes/reports.js';
 import playgroundRouter from './routes/playground.js';
 import clientDbRouter from './routes/client-db.js';
 import cronRouter from './routes/cron.js';
+import { LIMITS, APP_IP_LIMIT, DAAS_IP_LIMIT, JSON_BODY_LIMIT, WEBHOOK_BODY_LIMIT } from './functions/system-limits.mjs';
 
 
 
@@ -120,14 +121,12 @@ app.use((req, res, next) => {
 // one store or office share an IP, so 60 a minute signed them out after a few clicks.
 // The public product API (/daas/) keeps 60 a minute; plan quotas still apply to it.
 const appLimits = createIpRateLimiter({
-    windowMs: 60 * 1000, // 1 minute
-    max: 300,
+    ...APP_IP_LIMIT,
     publicImages: true,
-    message: 'Too many requests. Please try again after 1 minute. Maximum 300 requests per minute.',
+    message: `Too many requests. Please try again after 1 minute. Maximum ${APP_IP_LIMIT.max} requests per minute.`,
 });
 const daasLimits = createIpRateLimiter({
-    windowMs: 60 * 1000, // 1 minute
-    max: 60,
+    ...DAAS_IP_LIMIT,
 });
 app.use('/api/', appLimits.verifyClientIp, appLimits.limiter);
 app.use('/daas/', daasLimits.verifyClientIp, daasLimits.limiter);
@@ -143,7 +142,7 @@ app.use(compression());
 // processes the body. This ONLY applies to the /api/webhooks/* path.
 // ─────────────────────────────────────────────────────────────────────────────
 app.use('/api/webhooks', express.json({
-    limit: '1mb',
+    limit: WEBHOOK_BODY_LIMIT,
     verify: (req, res, buf) => {
         req.rawBody = buf.toString('utf8');
     },
@@ -153,8 +152,8 @@ app.use('/api/webhooks', express.json({
 app.use('/api/v1/product-media', productMediaRouter);
 
 // Express body parsers (for all other routes)
-app.use(express.json({ limit: '10mb' })); // Support larger base64 images if needed
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: JSON_BODY_LIMIT })); // Support larger base64 images if needed
+app.use(express.urlencoded({ extended: true, limit: JSON_BODY_LIMIT }));
 
 // --- Request Logging for Security Auditing ---
 app.use((req, res, next) => {
@@ -164,6 +163,7 @@ app.use((req, res, next) => {
 });
 
 // --- API Routing Hookup (Version 1) ---
+app.get('/api/v1/limits', (_req, res) => res.set('Cache-Control', 'public, max-age=300').json(LIMITS));
 app.get('/api/v1/system/status', createSystemSettingsHandlers({ getDb: () => getDataStore() }).publicStatus);
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/products', productsRouter);

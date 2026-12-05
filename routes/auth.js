@@ -7,6 +7,7 @@ import { createEmailVerificationHandlers, createPasswordResetHandlers } from '..
 import { createMfaRecoveryHandlers } from '../services/mfa-recovery.js';
 import { getSecurityAlerts } from '../services/security-alerts.js';
 import { createSecurityHandlers } from '../services/security-routes.js';
+import { AUTH_EMAIL_IP_LIMIT, MFA_RECOVER_IP_LIMIT, FAILED_LOGIN_REPORT_IP_LIMIT } from '../functions/system-limits.mjs';
 
 // Sign-in accounts live in Supabase Auth (services/supabase-auth.js).
 
@@ -57,7 +58,7 @@ const passwordReset = createPasswordResetHandlers({
 });
 // Process-local per-IP bound on outbound email, shared by both code types, on top of
 // the per-address limits in the database.
-const { verifyClientIp, limiter } = createIpRateLimiter({ windowMs: 15 * 60 * 1000, max: 10,
+const { verifyClientIp, limiter } = createIpRateLimiter({ ...AUTH_EMAIL_IP_LIMIT,
   message: 'Too many verification emails were requested from this network. Please try again in 15 minutes.' });
 router.post('/email-verification/send', verifyClientIp, limiter, verification.send);
 router.post('/email-verification/verify', verification.verify);
@@ -69,7 +70,7 @@ router.post('/password-reset/confirm', passwordReset.confirm);
 
 // Two-factor sign-in recovery codes (the authenticator itself is enrolled with Supabase Auth).
 const mfaRecovery = createMfaRecoveryHandlers({ getDb: () => getDataStore(), auth: () => getAuth(), alerts: getSecurityAlerts });
-const recoverLimits = createIpRateLimiter({ windowMs: 15 * 60 * 1000, max: 20,
+const recoverLimits = createIpRateLimiter({ ...MFA_RECOVER_IP_LIMIT,
   message: 'Too many recovery attempts from this network. Please try again in 15 minutes.' });
 router.get('/mfa/recovery-codes', mfaRecovery.status);
 router.post('/mfa/recovery-codes', mfaRecovery.generate);
@@ -79,7 +80,7 @@ router.post('/mfa/recover', recoverLimits.verifyClientIp, recoverLimits.limiter,
 // Security alerts: wrong passwords reported by the login pages, the account's security
 // log, and signing out on every device.
 const security = createSecurityHandlers({ auth: () => getAuth(), alerts: getSecurityAlerts });
-const failedLoginLimits = createIpRateLimiter({ windowMs: 15 * 60 * 1000, max: 30,
+const failedLoginLimits = createIpRateLimiter({ ...FAILED_LOGIN_REPORT_IP_LIMIT,
   message: 'Too many sign-in reports from this network. Please try again later.' });
 router.post('/security/failed-login', failedLoginLimits.verifyClientIp, failedLoginLimits.limiter, security.failedLogin);
 router.get('/security/events', security.events);
