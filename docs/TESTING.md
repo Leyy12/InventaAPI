@@ -33,8 +33,21 @@ npm run test:jest:coverage
 
 Coverage report: open `test-results\coverage\lcov-report\index.html`.
 
-Tested: product rules (SKU, segments, visibility), API key security, plan limits,
-payment catalog, the IP rate limiter (real HTTP requests) and the statistics math.
+Unit-testing modules in the paper and the files that test them. To run one module
+(for a screenshot), add its files to the command, e.g.
+`npm run test:jest -- --verbose tests/jest/auth.test.js tests/jest/auth-session.test.js`.
+
+| No. | Module | Test files |
+|---|---|---|
+| 1 | Login and Authentication | `auth.test.js`, `auth-session.test.js` |
+| 2 | Product Information Management | `product-contract.test.js` |
+| 3 | Product Request and Administrative Review | `product-submissions.test.js` |
+| 4 | API Key Management | `api-key-security.test.js` |
+| 5 | DaaS API (retrieval, search, filtering, pagination) | `daas-catalog.test.js` |
+| 6 | Subscription Management | `plan-limits.test.js`, `subscription-lifecycle.test.js` |
+| 7 | API Usage Monitoring | `usage-monitoring.test.js` |
+| 8 | Security and Access Control | `rate-limit.test.js`, `developer-portal.test.js` |
+| – | Statistics used by the load-test analysis | `statistics.test.js` |
 
 > Plain `npx jest` would also pick up the older tests, which are written for
 > Node's own test runner and show "must contain at least one test". Always use
