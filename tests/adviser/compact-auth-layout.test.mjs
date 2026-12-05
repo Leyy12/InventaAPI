@@ -17,7 +17,7 @@ for (const pendingPlan of [null, 'free', 'pro', 'pro_max']) {
     const h = hooks();
     const component = load('dashboard/src/components/auth/LoginForm.tsx', 'exports.default', h, {
       'next/image': 'Image', 'next/link': 'Link', '@/lib/supabase-auth': {}, '@/lib/data/data-client': {},
-      '@/lib/supabase/config': { auth: {}, db: {} },
+      '@/lib/supabase/config': { auth: {}, db: {} }, './MfaCodeStep': 'MfaCodeStep',
       'next/navigation': { useRouter: () => ({}) },
       '@/lib/supabase/auth-context': { useAuth: () => ({ refreshUserDoc() {} }) },
       'lucide-react': icons, '../../../../services/auth-navigation': navigation,

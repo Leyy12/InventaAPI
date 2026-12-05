@@ -2,8 +2,11 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { signInWithEmailAndPassword } from "@/lib/supabase-auth";
-import { doc, getDocFromServer } from "@/lib/data/data-client";
+import { signInWithEmailAndPassword, type User } from "@/lib/supabase-auth";
+import { doc, getDocFromServer, DataError } from "@/lib/data/data-client";
+import { useAdminAuth } from "@/lib/supabase/admin-auth-context";
+import MfaCodeStep from "@/components/auth/MfaCodeStep";
+import MfaSetup from "@/components/auth/MfaSetup";
 import { profileRole } from '../../../../services/auth-navigation';
 import { auth, db } from "@/lib/supabase/config";
 import { useRouter } from "next/navigation";
@@ -15,6 +18,11 @@ export default function AdminLoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // Two-factor sign-in: "code" asks for the authenticator code; "enroll" makes an
+  // admin without one set it up (the API refuses admin sessions without it).
+  const [step, setStep] = useState<"password" | "code" | "enroll">("password");
+  const [notice, setNotice] = useState("");
+  const { retryVerification } = useAdminAuth();
   const router = useRouter();
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -22,17 +30,48 @@ export default function AdminLoginPage() {
     setLoading(true);
     setError("");
 
+    let user: User;
     try {
       console.log("[ADMIN LOGIN] Attempting authentication...");
-      
       // Step 1: Sign in with Supabase Auth
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
-      const user = userCredential.user;
-      
+      user = (await signInWithEmailAndPassword(auth, email, password)).user;
+    } catch (err: unknown) {
+      if (err && typeof err === "object" && "code" in err && err.code === "auth/multi-factor-auth-required") {
+        setPassword(""); setStep("code"); setLoading(false);
+        return;
+      }
+      fail(err);
+      return;
+    }
+    await afterSignIn(user);
+  };
+
+  const fail = (err: unknown) => {
+    console.error("[ADMIN LOGIN] Error:", err);
+    // Generic error message for all authentication failures
+    // (wrong password, user not found, network error, etc.)
+    setError("Access denied. Invalid credentials.");
+    setLoading(false);
+    setStep("password");
+    setTimeout(() => setError(""), 5000);
+  };
+
+  // After the password (and the two-factor code, when it is on) was accepted.
+  const afterSignIn = async (user: User) => {
+    setLoading(true);
+    try {
       console.log("[ADMIN LOGIN] User authenticated:", user.email);
-      
+
       // Step 2: Get the user's role from their profile
-      const userDoc = await getDocFromServer(doc(db, "users", user.uid));
+      let userDoc;
+      try { userDoc = await getDocFromServer(doc(db, "users", user.uid)); }
+      catch (cause) {
+        if (cause instanceof DataError && cause.code === "mfa-enrollment-required") {
+          setStep("enroll"); setLoading(false);
+          return;
+        }
+        throw cause;
+      }
       if (auth.currentUser !== user) throw new Error('Session ended during login.');
       
       if (!userDoc.exists()) {
@@ -62,17 +101,7 @@ export default function AdminLoginPage() {
       router.push("/");
       
     } catch (err: unknown) {
-      console.error("[ADMIN LOGIN] Error:", err);
-      
-      // Generic error message for all authentication failures
-      // (wrong password, user not found, network error, etc.)
-      setError("Access denied. Invalid credentials.");
-      setLoading(false);
-      
-      // Auto-clear error after 5 seconds
-      setTimeout(() => {
-        setError("");
-      }, 5000);
+      fail(err);
     }
   };
 
@@ -109,7 +138,41 @@ export default function AdminLoginPage() {
             </div>
           )}
 
+          {notice && (
+            <div role="status" className="mb-6 p-4 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-sm">{notice}</div>
+          )}
+
+          {step === "code" && (
+            <MfaCodeStep
+              onVerified={(verifiedUser, recovered) => {
+                if (recovered) setNotice("Recovery code accepted. Admin accounts must use two-factor authentication: set up your authenticator app again.");
+                return afterSignIn(verifiedUser);
+              }}
+              onCancel={() => { setStep("password"); setNotice(""); }}
+            />
+          )}
+
+          {step === "enroll" && (
+            <div className="space-y-4">
+              <div className="p-4 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-sm text-indigo-200">
+                <p className="font-semibold text-white">Set up two-factor authentication</p>
+                <p className="mt-1">Admin accounts must enter a code from an authenticator app at every sign-in.</p>
+              </div>
+              <MfaSetup
+                onComplete={() => {
+                  setNotice("");
+                  // Same person, higher assurance: re-check the session, then continue.
+                  retryVerification();
+                  if (auth.currentUser) void afterSignIn(auth.currentUser);
+                  else fail(new Error("Session ended during setup."));
+                }}
+                onCancel={() => { void auth.signOut(); setStep("password"); setNotice(""); }}
+              />
+            </div>
+          )}
+
           {/* Login Form */}
+          {step === "password" && (
           <form onSubmit={handleLogin} className="space-y-5">
             {/* Email Field */}
             <div className="space-y-1.5">
@@ -177,6 +240,7 @@ export default function AdminLoginPage() {
               )}
             </button>
           </form>
+          )}
 
           {/* Footer */}
           <div className="mt-6 text-center">

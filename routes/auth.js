@@ -4,6 +4,7 @@ import { getDataStore } from '../database/data-store.js';
 import { createIpRateLimiter } from '../services/rate-limit-client-ip.js';
 import { createEmailSender } from '../services/email-delivery.js';
 import { createEmailVerificationHandlers, createPasswordResetHandlers } from '../services/email-verification.js';
+import { createMfaRecoveryHandlers } from '../services/mfa-recovery.js';
 
 // Sign-in accounts live in Supabase Auth (services/supabase-auth.js).
 
@@ -59,5 +60,14 @@ router.post('/email-verification/reclaim', verification.reclaim);
 router.post('/email-verification/register', verification.register);
 router.post('/password-reset/send', verifyClientIp, limiter, passwordReset.send);
 router.post('/password-reset/confirm', passwordReset.confirm);
+
+// Two-factor sign-in recovery codes (the authenticator itself is enrolled with Supabase Auth).
+const mfaRecovery = createMfaRecoveryHandlers({ getDb: () => getDataStore(), auth: () => getAuth() });
+const recoverLimits = createIpRateLimiter({ windowMs: 15 * 60 * 1000, max: 20,
+  message: 'Too many recovery attempts from this network. Please try again in 15 minutes.' });
+router.get('/mfa/recovery-codes', mfaRecovery.status);
+router.post('/mfa/recovery-codes', mfaRecovery.generate);
+router.delete('/mfa/recovery-codes', mfaRecovery.remove);
+router.post('/mfa/recover', recoverLimits.verifyClientIp, recoverLimits.limiter, mfaRecovery.recover);
 
 export default router;

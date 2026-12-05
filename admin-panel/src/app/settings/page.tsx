@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Settings, Save, Server } from 'lucide-react';
 import { useAdminAuth } from '@/lib/supabase/admin-auth-context';
 import BackupRestoreCard from '@/components/admin/BackupRestoreCard';
+import TwoFactorSettings from '@/components/auth/TwoFactorSettings';
 
 type Configuration = { maintenanceMode: boolean; allowNewRegistrations: boolean;
   maintenanceStartsAt: string | null; maintenanceEndsAt: string | null };
@@ -244,6 +245,7 @@ export default function SettingsPage() {
           </div>
           <p role="status" className="text-xs text-slate-400 mt-3">{health}</p>
         </div>
+        <TwoFactorSettings />
         <BackupRestoreCard request={request} />
       </div>
     </div>

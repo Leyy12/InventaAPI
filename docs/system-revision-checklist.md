@@ -24,17 +24,20 @@ This list covers changes to the system only. Paper revisions are left out: Chapt
 - [ ] Add a security log page in the dashboard that lists recent events
 - [ ] Unit tests: each trigger fires, throttling works, email content is correct
 
-### 2. Multi-factor authentication (MFA)
-- [ ] Choose a method: TOTP authenticator app (recommended), with email OTP as a fallback
-- [ ] Turn on Supabase Auth MFA (TOTP), or build it with `otplib`
-- [ ] Add a setup page in the dashboard: QR code, then confirm with the first code
-- [ ] Generate one-time recovery codes (hashed, shown once)
-- [ ] Ask for the code at login when MFA is on
-- [ ] Also ask for MFA before sensitive actions: create/regenerate/revoke an API key, change plan or payment, delete the account, change password or email
-- [ ] Make MFA required for admin accounts
-- [ ] Rate-limit and lock out wrong codes (for example, 5 tries, then a 15-minute lockout)
-- [ ] Send email alerts when MFA is turned on or off (ties into item 1)
-- [ ] Tests: setup, login with and without a code, recovery code, lockout
+### 2. Multi-factor authentication (MFA): done, see [mfa.md](mfa.md)
+- [x] Choose a method: TOTP authenticator app (Supabase Auth MFA)
+- [x] Turn on Supabase Auth MFA (TOTP)
+- [x] Add a setup page in the dashboard: QR code, then confirm with the first code (Settings → Security)
+- [x] Generate one-time recovery codes (hashed, shown once, with copy and download)
+- [x] Ask for the code at login when MFA is on (dashboard and admin panel)
+- [x] Server refuses password-only sessions of accounts with MFA, on every signed-in endpoint
+- [x] Make MFA required for admin accounts (setup step at admin login, `ADMIN_MFA_REQUIRED`)
+- [x] Rate-limit and lock out wrong recovery codes (5 tries, then 15 minutes); authenticator codes are limited by Supabase
+- [x] Audit log entries for recovery codes created, used and locked
+- [ ] Also ask for MFA again before sensitive actions (create/regenerate/revoke an API key, change plan, delete the account, change password or email)
+- [ ] Email alert when MFA is turned on or off (do this with item 1)
+- [x] Tests: assurance level, refusal without code, admin rule, recovery codes, lockout (`tests/supabase/mfa.test.mjs`)
+- [ ] Release: apply the `mfa_recovery_codes` migration, deploy API and both apps, each admin sets up MFA
 
 ---
 

@@ -191,7 +191,10 @@ async function authenticate(req, verifyIdToken) {
     try {
         const decoded = await verifyIdToken(match[1]);
         return { uid: decoded.uid, token: decoded };
-    } catch {
+    } catch (error) {
+        // Two-factor sign-in states are passed on so the apps can ask for the code or setup.
+        if (error?.code === 'auth/mfa-required') throw new ClientDbError(401, 'mfa-required', error.message);
+        if (error?.code === 'auth/mfa-enrollment-required') throw new ClientDbError(403, 'mfa-enrollment-required', error.message);
         throw new ClientDbError(401, 'unauthenticated', 'Invalid or expired session.');
     }
 }
