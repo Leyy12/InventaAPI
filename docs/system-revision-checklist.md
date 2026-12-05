@@ -6,23 +6,25 @@ This list covers changes to the system only. Paper revisions are left out: Chapt
 
 ## A. Security
 
-### 1. Email alerts for suspicious activity
-- [ ] Decide which events count as suspicious:
-  - [ ] Several failed logins in a row (for example, 5 in 10 minutes)
-  - [ ] Login from a new IP address or device
-  - [ ] API key used from a new or unusual IP address
-  - [ ] Sudden jump in requests (for example, more than 3× the key's usual hourly volume)
-  - [ ] Repeated 401/403/429 responses on one API key
-  - [ ] API key created, revoked or regenerated
-  - [ ] Password or email changed
-- [ ] Add a `security_events` table/collection (user, event type, IP, user agent, time, severity)
-- [ ] Record events from the auth, API-key and rate-limit middleware
-- [ ] Send alert emails through the existing `services/email-delivery.js` and `services/customer-notify.js`
-- [ ] Include in the email: what happened, when, IP/location, and a "This wasn't me" link (lock account and revoke key)
-- [ ] Throttle alerts (at most 1 email per event type per user every 15 minutes) so users aren't flooded
-- [ ] Notify the admin too, by email and in the admin panel (`routes/notifications.js`)
-- [ ] Add a security log page in the dashboard that lists recent events
-- [ ] Unit tests: each trigger fires, throttling works, email content is correct
+### 1. Email alerts for suspicious activity: done, see [security-alerts.md](security-alerts.md)
+- [x] Decide which events count as suspicious:
+  - [x] Several failed logins in a row (5 in 15 minutes)
+  - [x] Login from a new device (new browser + operating system; IP shown in the email)
+  - [x] API key used from a new website or network
+  - [ ] Sudden jump in requests (for example, more than 3× the key's usual hourly volume): needs usage history from item 3
+  - [ ] Repeated 401/403/429 responses on one API key: do with the usage count (item 3)
+  - [x] API key created, revoked or regenerated
+  - [x] Password changed (email change is not offered by the system)
+  - [x] Two-factor authentication turned on/off, recovery code used or locked
+- [x] Add `security_events` and `security_state` tables (migration)
+- [x] Record events from sign-in sessions, password reset, MFA and API key endpoints
+- [x] Send alert emails through the existing `services/email-delivery.js` and `services/customer-notify.js`
+- [x] Include in the email: what happened, when (Philippine time), IP and device, and what to do if it wasn't you
+- [x] Throttle alerts (at most 1 email per type per account every 15 minutes; failed sign-ins hourly)
+- [x] Notify the admin (bell) for failed sign-ins and recovery-code events; all events go to the Audit log
+- [x] Add a security log in Settings → Security (dashboard) and Admin Settings, with "Sign out everywhere"
+- [x] Unit tests: each trigger fires, throttling works, email content is correct (`tests/supabase/security-alerts.test.mjs`)
+- [ ] Release: apply the `security_events` / `security_state` migration
 
 ### 2. Multi-factor authentication (MFA): done, see [mfa.md](mfa.md)
 - [x] Choose a method: TOTP authenticator app (Supabase Auth MFA)
@@ -35,7 +37,7 @@ This list covers changes to the system only. Paper revisions are left out: Chapt
 - [x] Rate-limit and lock out wrong recovery codes (5 tries, then 15 minutes); authenticator codes are limited by Supabase
 - [x] Audit log entries for recovery codes created, used and locked
 - [ ] Also ask for MFA again before sensitive actions (create/regenerate/revoke an API key, change plan, delete the account, change password or email)
-- [ ] Email alert when MFA is turned on or off (do this with item 1)
+- [x] Email alert when MFA is turned on or off, or a recovery code is used
 - [x] Tests: assurance level, refusal without code, admin rule, recovery codes, lockout (`tests/supabase/mfa.test.mjs`)
 - [ ] Release: apply the `mfa_recovery_codes` migration, deploy API and both apps, each admin sets up MFA
 

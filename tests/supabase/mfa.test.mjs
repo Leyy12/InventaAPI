@@ -148,3 +148,18 @@ test('a recovery code turns two-factor sign-in off; wrong codes lock after five 
   assert.ok([...db.tables.get('audit_logs').values()].some(row => row.action === 'MFA Recovery Used'));
   users.enrolled.factors = verified;
 });
+
+test('each newly checked token is passed to onVerified once (security alerts), with its session id', async () => {
+  const seen = [];
+  const json = (status, body) => ({ status, text: async () => JSON.stringify(body) });
+  const session = '55555555-5555-4555-8555-555555555555';
+  const auth = createSupabaseAuth({ url: URL_, publishableKey: 'sb_publishable_X', secretKey: 'sb_secret_X', query: async () => ({ rows: [] }),
+    request: async () => json(200, users.plain), onVerified: claims => { seen.push(claims.session_id); } });
+  const value = jwt({ sub: users.plain.id, aal: 'aal1', session_id: session });
+  await auth.verifyIdToken(value); await auth.verifyIdToken(value);
+  assert.deepEqual(seen, [session]);
+  // A failing or slow hook never blocks sign-in.
+  const slow = createSupabaseAuth({ url: URL_, publishableKey: 'sb_publishable_X', secretKey: 'sb_secret_X', query: async () => ({ rows: [] }),
+    request: async () => json(200, users.plain), onVerified: () => { throw new Error('down'); } });
+  assert.equal((await slow.verifyIdToken(value)).uid, users.plain.id);
+});

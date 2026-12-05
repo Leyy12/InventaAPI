@@ -104,6 +104,7 @@ export async function signInWithEmailAndPassword(_auth: Auth, email: string, pas
     if (status === 429 || /rate|too_many/u.test(code)) throw authError("auth/too-many-requests", "Too many attempts. Try again later.");
     if (/banned|disabled/u.test(code)) throw authError("auth/user-disabled", "This account is disabled.");
     if (!status || status >= 500) throw authError("auth/network-request-failed", "Sign-in is unavailable right now.");
+    reportFailedLogin(email);
     throw authError("auth/invalid-credential", "Incorrect email or password.");
   }
   if (mfaPending(data.session)) {
@@ -218,9 +219,29 @@ export async function disableMfa(): Promise<void> {
   await apiCall("/mfa/recovery-codes", "DELETE").catch(() => {});
 }
 
+// Wrong passwords are reported to the API so the account owner is emailed after several
+// attempts (security alerts). Fire and forget: the reply never says if the account exists.
+function reportFailedLogin(email: string) {
+  const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5002";
+  void fetch(`${base}/api/v1/auth/security/failed-login`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }), keepalive: true }).catch(() => {});
+}
+
 export async function signOut(_auth: Auth): Promise<void> {
   // This browser only; other devices stay signed in.
   const { error } = await supabase.auth.signOut({ scope: "local" });
   if (error) throw authError("auth/network-request-failed", "Could not sign out. Please try again.");
+  auth.currentUser = null;
+}
+
+// ── Security log ────────────────────────────────────────────────────────────
+export interface SecurityEvent { id: string; type: string; severity: string; title: string; ip: string | null; device: string | null; createdAt: string | null }
+export async function readSecurityEvents(): Promise<SecurityEvent[]> {
+  return (await apiCall<{ events: SecurityEvent[] }>("/security/events", "GET")).events || [];
+}
+/** Ends every sign-in session of the account, this one included. */
+export async function signOutEverywhere(): Promise<void> {
+  await apiCall("/security/sign-out-everywhere", "POST");
+  await supabase.auth.signOut({ scope: "local" }).catch(() => {});
   auth.currentUser = null;
 }

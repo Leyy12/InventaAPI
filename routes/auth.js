@@ -5,6 +5,8 @@ import { createIpRateLimiter } from '../services/rate-limit-client-ip.js';
 import { createEmailSender } from '../services/email-delivery.js';
 import { createEmailVerificationHandlers, createPasswordResetHandlers } from '../services/email-verification.js';
 import { createMfaRecoveryHandlers } from '../services/mfa-recovery.js';
+import { getSecurityAlerts } from '../services/security-alerts.js';
+import { createSecurityHandlers } from '../services/security-routes.js';
 
 // Sign-in accounts live in Supabase Auth (services/supabase-auth.js).
 
@@ -45,7 +47,11 @@ const passwordReset = createPasswordResetHandlers({
     return account && !account.disabled ? account.uid : null;
   },
   // Entering the emailed code also proves the address belongs to the account holder.
-  setPassword: (uid, password) => getAuth().updateUser(uid, { password, emailVerified: true }),
+  setPassword: async (uid, password) => {
+    const result = await getAuth().updateUser(uid, { password, emailVerified: true });
+    await getSecurityAlerts().then(alerts => alerts.record({ userId: uid, type: 'password_changed' })).catch(() => {});
+    return result;
+  },
   revokeSessions: uid => getAuth().revokeRefreshTokens(uid),
   sendEmail,
 });
@@ -62,12 +68,21 @@ router.post('/password-reset/send', verifyClientIp, limiter, passwordReset.send)
 router.post('/password-reset/confirm', passwordReset.confirm);
 
 // Two-factor sign-in recovery codes (the authenticator itself is enrolled with Supabase Auth).
-const mfaRecovery = createMfaRecoveryHandlers({ getDb: () => getDataStore(), auth: () => getAuth() });
+const mfaRecovery = createMfaRecoveryHandlers({ getDb: () => getDataStore(), auth: () => getAuth(), alerts: getSecurityAlerts });
 const recoverLimits = createIpRateLimiter({ windowMs: 15 * 60 * 1000, max: 20,
   message: 'Too many recovery attempts from this network. Please try again in 15 minutes.' });
 router.get('/mfa/recovery-codes', mfaRecovery.status);
 router.post('/mfa/recovery-codes', mfaRecovery.generate);
 router.delete('/mfa/recovery-codes', mfaRecovery.remove);
 router.post('/mfa/recover', recoverLimits.verifyClientIp, recoverLimits.limiter, mfaRecovery.recover);
+
+// Security alerts: wrong passwords reported by the login pages, the account's security
+// log, and signing out on every device.
+const security = createSecurityHandlers({ auth: () => getAuth(), alerts: getSecurityAlerts });
+const failedLoginLimits = createIpRateLimiter({ windowMs: 15 * 60 * 1000, max: 30,
+  message: 'Too many sign-in reports from this network. Please try again later.' });
+router.post('/security/failed-login', failedLoginLimits.verifyClientIp, failedLoginLimits.limiter, security.failedLogin);
+router.get('/security/events', security.events);
+router.post('/security/sign-out-everywhere', security.signOutEverywhere);
 
 export default router;

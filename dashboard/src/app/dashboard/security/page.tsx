@@ -2,6 +2,7 @@
 import { Settings2 } from "lucide-react";
 import SettingsTabs from "@/components/layout/SettingsTabs";
 import TwoFactorSettings from "@/components/auth/TwoFactorSettings";
+import SecurityLog from "@/components/auth/SecurityLog";
 
 export default function SecurityPage() {
   return (
@@ -11,10 +12,11 @@ export default function SecurityPage() {
           <Settings2 className="w-8 h-8 text-indigo-400" />
           Settings
         </h1>
-        <p className="text-slate-400">Protect your account with two-factor authentication.</p>
+        <p className="text-slate-400">Protect your account and review its security activity.</p>
       </div>
       <SettingsTabs />
       <TwoFactorSettings />
+      <SecurityLog onSignedOut={() => window.location.replace("/login")} />
     </div>
   );
 }

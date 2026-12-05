@@ -29,17 +29,20 @@ export function tokenAssurance(token) {
     const payload = JSON.parse(Buffer.from(String(token).split('.')[1] || '', 'base64url').toString('utf8'));
     const amr = Array.isArray(payload?.amr) ? payload.amr.filter(entry => entry && typeof entry.method === 'string')
       .map(entry => ({ method: entry.method, timestamp: Number(entry.timestamp) || 0 })) : [];
-    return { aal: payload?.aal === 'aal2' ? 'aal2' : 'aal1', amr };
+    const sessionId = typeof payload?.session_id === 'string' && /^[0-9a-f-]{36}$/iu.test(payload.session_id) ? payload.session_id : null;
+    return { aal: payload?.aal === 'aal2' ? 'aal2' : 'aal1', amr, sessionId };
   } catch {
-    return { aal: 'aal1', amr: [] };
+    return { aal: 'aal1', amr: [], sessionId: null };
   }
 }
 
 export const MFA_REQUIRED = 'auth/mfa-required';
 export const MFA_ENROLLMENT_REQUIRED = 'auth/mfa-enrollment-required';
 
+// onVerified(claims) runs once per newly checked token (security alerts: new devices);
+// it is bounded in time and its failures are ignored.
 export function createSupabaseAuth({ url, publishableKey, secretKey, query, findProfileByEmail, mfaRequiredFor = async () => false,
-  request = globalThis.fetch, now = () => Date.now() }) {
+  onVerified = null, request = globalThis.fetch, now = () => Date.now() }) {
   const base = String(url || '').replace(/\/+$/u, '');
   const configured = () => {
     if (!base || !publishableKey || !secretKey) throw authError('auth/internal-error', 'Supabase Auth is not configured.');
@@ -92,12 +95,18 @@ export function createSupabaseAuth({ url, publishableKey, secretKey, query, find
       if (status !== 200 || !data?.id) throw authError('auth/id-token-revoked', 'Invalid or expired session.');
       const user = account(data);
       if (user.disabled) throw authError('auth/user-disabled', 'This account is disabled.');
-      const { aal, amr } = tokenAssurance(token);
+      const { aal, amr, sessionId } = tokenAssurance(token);
       claims = { uid: user.uid, sub: user.uid, email: user.email, email_verified: user.emailVerified, supabase_id: user.supabaseId,
-        aal, amr, mfa_enrolled: user.mfaEnrolled, mfa_required: false };
+        aal, amr, session_id: sessionId, mfa_enrolled: user.mfaEnrolled, mfa_required: false };
       claims.mfa_required = !!await mfaRequiredFor(claims);
       if (cache.size >= TOKEN_CACHE_MAX) cache.clear();
       cache.set(token, { claims, until: now() + TOKEN_CACHE_MS });
+      if (onVerified) {
+        let timer;
+        await Promise.race([Promise.resolve().then(() => onVerified(claims)).catch(() => {}),
+          new Promise(resolve => { timer = setTimeout(resolve, 2000); })]);
+        clearTimeout(timer);
+      }
     }
     if (!allowPendingMfa) {
       if (claims.mfa_enrolled && claims.aal !== 'aal2') throw authError(MFA_REQUIRED, 'Enter the code from your authenticator app to continue.');
@@ -167,7 +176,20 @@ export function createSupabaseAuth({ url, publishableKey, secretKey, query, find
     for (const [token, entry] of cache) if (entry.claims.supabase_id === user.id) cache.delete(token);
   }
 
-  return { verifyIdToken, getUserByEmail, createUser, updateUser, deleteUser, revokeRefreshTokens, listFactors, deleteAllFactors };
+  // Look-up without the carry-over side effect of getUserByEmail: null when there is no account.
+  async function findUserByEmail(email) {
+    const found = await findByEmail(email);
+    return found ? account(found) : null;
+  }
+
+  // Where a sign-in session was created (Supabase records the client's IP and browser).
+  async function sessionInfo(sessionId) {
+    if (typeof sessionId !== 'string' || !/^[0-9a-f-]{36}$/iu.test(sessionId)) return null;
+    const { rows } = await query('select host(ip) as ip, user_agent from auth.sessions where id = $1::uuid limit 1', [sessionId]);
+    return rows[0] ? { ip: rows[0].ip || null, userAgent: rows[0].user_agent || null } : null;
+  }
+
+  return { verifyIdToken, getUserByEmail, findUserByEmail, sessionInfo, createUser, updateUser, deleteUser, revokeRefreshTokens, listFactors, deleteAllFactors };
 }
 
 // One shared instance for the API, configured from the environment on first use.
@@ -183,6 +205,8 @@ export function getAuth() {
   shared = createSupabaseAuth({
     url: process.env.SUPABASE_URL, publishableKey: process.env.SUPABASE_PUBLISHABLE_KEY, secretKey: process.env.SUPABASE_SECRET_KEY,
     query,
+    // New sign-in sessions are compared with the account's known devices (security alerts).
+    onVerified: async claims => (await import('./security-alerts.js').then(module => module.getSecurityAlerts())).sessionSeen(claims),
     // Admin accounts must use two-factor sign-in unless ADMIN_MFA_REQUIRED=false.
     mfaRequiredFor: async claims => {
       if (String(process.env.ADMIN_MFA_REQUIRED ?? 'true').trim().toLowerCase() === 'false') return false;

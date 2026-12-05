@@ -7,7 +7,8 @@ import { createDaaSIntelligenceHandlers } from '../services/customer-intelligenc
 import { createRepeatGuard } from '../services/daas-repeat-guard.js';
 import { normalizeSegment } from '../services/product-contract.js';
 import { chargeMonthlyProducts } from '../services/paid-monthly-quota.js';
-import { identifyConsumer, recordConsumer, consumerBlockedError } from '../services/api-consumers.js';
+import { identifyConsumer, recordConsumer, consumerBlockedError, CONSUMER_COLLECTION } from '../services/api-consumers.js';
+import { getSecurityAlerts } from '../services/security-alerts.js';
 import { sendSecurityError } from '../services/api-key-security.js';
 
 // Data lives in the Supabase database (database/data-store.js).
@@ -40,11 +41,23 @@ router.get('/health', (req, res) => {
 // Returns ONLY products linked to the authenticated API key
 // Detects which website or app is calling (domain, else IP range) and records it
 // against the key; a blocked app is refused before any product is read.
+// Security alert when a key that was already in use is called from a new website or
+// network (its first ever app is just the owner setting it up). Best effort.
+async function alertNewApp(key, consumer) {
+    try {
+        const others = await getDb().collection(CONSUMER_COLLECTION).where('keyId', '==', key.id).limit(2).get();
+        if (others.docs.length < 2) return;
+        await (await getSecurityAlerts()).record({ userId: key.userId, type: 'api_key_new_app', ip: consumer.ip || null,
+            details: { keyName: key.name || 'API key', kind: consumer.kind, label: consumer.label } });
+    } catch (error) { console.warn('[DaaS] New-app alert skipped:', error.message); }
+}
+
 async function detectConsumer(req, res, next) {
     try {
         const consumer = identifyConsumer(req);
         const recorded = await recordConsumer(getDb(), { userId: req.apiKeyData.userId, keyId: req.apiKeyData.id, consumer });
         req.consumer = { ...consumer, id: recorded.id, isNew: recorded.isNew };
+        if (recorded.isNew && !recorded.blocked) await alertNewApp(req.apiKeyData, consumer);
         if (recorded.blocked) {
             getDb().collection('api_telemetry').add({ apiKeyId: req.apiKeyData.id, userId: req.apiKeyData.userId, keyName: req.apiKeyData.name,
                 endpoint: '/catalog', method: 'GET', statusCode: 403, success: false, latencyMs: 0, timestamp: new Date(), ...consumerTelemetry(req) }).catch(console.error);

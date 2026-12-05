@@ -11,6 +11,7 @@
 //   DELETE /api/v1/auth/mfa/recovery-codes   remove the codes (after turning MFA off)
 //   POST   /api/v1/auth/mfa/recover { code } use a code instead of the authenticator
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { trustedRateLimitIp } from './rate-limit-client-ip.js';
 
 export const RECOVERY_COLLECTION = 'mfa_recovery_codes';
 export const RECOVERY_CODE_COUNT = 10;
@@ -50,7 +51,13 @@ function send(res, error) {
   return res.status(503).json({ success: false, code: 'UNAVAILABLE', error: 'Two-factor recovery is unavailable right now. Please try again.' });
 }
 
-export function createMfaRecoveryHandlers({ getDb, auth, clock = () => new Date(), random = randomInt }) {
+// alerts: optional () => security alerts (services/security-alerts.js) for owner emails.
+export function createMfaRecoveryHandlers({ getDb, auth, clock = () => new Date(), random = randomInt, alerts = null,
+  clientIp = trustedRateLimitIp }) {
+  const alert = async (req, user, type) => {
+    try { await (await alerts?.())?.record({ userId: user.uid, email: user.email, type, ip: clientIp(req) || null, userAgent: req.headers?.['user-agent'] }); }
+    catch { /* alerts are best effort */ }
+  };
   // Normal sign-in check: an enrolled account must already have entered its code (aal2).
   const actor = async req => {
     const token = bearer(req);
@@ -82,8 +89,11 @@ export function createMfaRecoveryHandlers({ getDb, auth, clock = () => new Date(
       if (!user.mfa_enrolled) throw new MfaRecoveryError(409, 'MFA_NOT_ENABLED', 'Turn on two-factor sign-in before creating recovery codes.');
       const codes = Array.from({ length: RECOVERY_CODE_COUNT }, () => generateRecoveryCode(random));
       const createdAt = clock().toISOString();
+      // The first set after setting up the authenticator means two-factor sign-in was just turned on.
+      const firstSet = !(await ref(user.uid).get()).exists;
       await ref(user.uid).set({ userId: user.uid, hashes: codes.map(hashRecoveryCode), createdAt, failedAttempts: 0, lockedUntil: null });
       await audit(user.uid, user.email, 'MFA Recovery Codes Created', `${RECOVERY_CODE_COUNT} new recovery codes; earlier codes no longer work`);
+      if (firstSet) await alert(req, user, 'mfa_enabled');
       return res.json({ success: true, codes, createdAt });
     } catch (error) { return send(res, error); }
   };
@@ -95,6 +105,7 @@ export function createMfaRecoveryHandlers({ getDb, auth, clock = () => new Date(
       // Codes stay while the authenticator is on: they are the way back in.
       if (user.mfa_enrolled) throw new MfaRecoveryError(409, 'MFA_STILL_ENABLED', 'Turn off two-factor sign-in first.');
       await ref(user.uid).delete();
+      await alert(req, user, 'mfa_disabled');
       return res.json({ success: true });
     } catch (error) { return send(res, error); }
   };
@@ -130,11 +141,13 @@ export function createMfaRecoveryHandlers({ getDb, auth, clock = () => new Date(
       });
       if (outcome.locked) {
         await audit(user.uid, user.email, 'MFA Recovery Locked', 'Too many wrong recovery codes');
+        await alert(req, user, 'mfa_recovery_locked');
         throw new MfaRecoveryError(429, 'TOO_MANY_ATTEMPTS', 'Too many wrong codes. Try again in 15 minutes.', { lockedUntil: outcome.locked });
       }
       if (outcome.wrong) throw new MfaRecoveryError(400, 'CODE_INVALID', 'That recovery code is not valid or was already used.');
       await auth().deleteAllFactors(user.uid);
       await audit(user.uid, user.email, 'MFA Recovery Used', 'Signed in with a recovery code; two-factor sign-in was turned off');
+      await alert(req, user, 'mfa_recovery_used');
       return res.json({ success: true, mfaDisabled: true });
     } catch (error) { return send(res, error); }
   };

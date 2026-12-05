@@ -4,6 +4,7 @@ import { getAuth } from '../services/supabase-auth.js';
 import { createApiKeyHandlers } from '../services/api-key-management.js';
 import { createApiHistoryHandler, createApiHistoryDeleteHandler } from '../services/api-history.js';
 import { createCustomerNotifier, messages } from '../services/customer-notify.js';
+import { getSecurityAlerts } from '../services/security-alerts.js';
 
 const router = express.Router();
 const handlers = createApiKeyHandlers({
@@ -11,7 +12,7 @@ const handlers = createApiKeyHandlers({
   vaultSecret: process.env.API_KEY_ENCRYPTION_SECRET,
   getDb: () => getDataStore(),
   verifyIdToken: (token, checkRevoked) => getAuth().verifyIdToken(token, checkRevoked),
-  notifier: createCustomerNotifier(), messages,
+  notifier: createCustomerNotifier(), messages, alerts: getSecurityAlerts,
 });
 
 // Every handler verifies the bearer token, derives identity, and checks ownership.
