@@ -17,6 +17,8 @@ and a **bell notification**, and the event is added to the account's **security 
 | Too many wrong recovery codes | Recovery locked | every hour | yes |
 | An API key was regenerated / revoked | Key replaced or revoked | always | |
 | Your API key was used from a new place | A key that was already in use is called from a new website or network (IPv4 /24, IPv6 /48) | every 15 min | |
+| Many refused requests on your API key | 50 refused requests (401/403/429) on one key within an hour | every hour | |
+| Unusual jump in API requests | A key's requests this hour reach 100+ and are over 3× its average hour of the last 7 days | every hour | |
 | Signed out on all devices | "Sign out everywhere" | always | |
 
 ("New API key created" was already emailed by the API key service.)
@@ -59,8 +61,8 @@ Both are server-only (row level security on, not reachable through `client-db`).
 
 ## Release steps
 
-1. Apply `supabase/migrations/20261205010000_security_alerts.sql`.
-2. Email delivery must be configured (`EMAIL_DELIVERY_PROVIDER`, see `.env.example`); it already is for signup codes.
+1. ~~Apply `supabase/migrations/20261205010000_security_alerts.sql`~~ (applied 2026-12-05).
+2. Email delivery must be configured (`EMAIL_DELIVERY_PROVIDER`, see `.env.example`): checked, Gmail SMTP is set on the API project for production and preview.
 
 ## Tests
 

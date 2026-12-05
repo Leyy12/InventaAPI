@@ -11,8 +11,8 @@ This list covers changes to the system only. Paper revisions are left out: Chapt
   - [x] Several failed logins in a row (5 in 15 minutes)
   - [x] Login from a new device (new browser + operating system; IP shown in the email)
   - [x] API key used from a new website or network
-  - [ ] Sudden jump in requests (for example, more than 3× the key's usual hourly volume): needs usage history from item 3
-  - [ ] Repeated 401/403/429 responses on one API key: do with the usage count (item 3)
+  - [x] Sudden jump in requests (more than 3× the key's usual hourly volume, at least 100 in the hour)
+  - [x] Repeated 401/403/429 responses on one API key (50 within an hour)
   - [x] API key created, revoked or regenerated
   - [x] Password changed (email change is not offered by the system)
   - [x] Two-factor authentication turned on/off, recovery code used or locked
@@ -24,7 +24,7 @@ This list covers changes to the system only. Paper revisions are left out: Chapt
 - [x] Notify the admin (bell) for failed sign-ins and recovery-code events; all events go to the Audit log
 - [x] Add a security log in Settings → Security (dashboard) and Admin Settings, with "Sign out everywhere"
 - [x] Unit tests: each trigger fires, throttling works, email content is correct (`tests/supabase/security-alerts.test.mjs`)
-- [ ] Release: apply the `security_events` / `security_state` migration
+- [x] Release: `security_events` / `security_state` migration applied; email delivery checked (Gmail SMTP)
 
 ### 2. Multi-factor authentication (MFA): done, see [mfa.md](mfa.md)
 - [x] Choose a method: TOTP authenticator app (Supabase Auth MFA)
@@ -39,25 +39,28 @@ This list covers changes to the system only. Paper revisions are left out: Chapt
 - [ ] Also ask for MFA again before sensitive actions (create/regenerate/revoke an API key, change plan, delete the account, change password or email)
 - [x] Email alert when MFA is turned on or off, or a recovery code is used
 - [x] Tests: assurance level, refusal without code, admin rule, recovery codes, lockout (`tests/supabase/mfa.test.mjs`)
-- [ ] Release: apply the `mfa_recovery_codes` migration, deploy API and both apps, each admin sets up MFA
+- [x] Release: `mfa_recovery_codes` migration applied
+- [ ] Release: deploy API and both apps; each admin sets up MFA
 
 ---
 
 ## B. Usage and limits
 
-### 3. Usage count
-- [ ] Count requests per API key and per account: today, this month, all time
-- [ ] Count by endpoint and status code (2xx/4xx/5xx)
-- [ ] Show it in the customer dashboard:
-  - [ ] "X of Y requests used today" progress bar (Pro: 500/day)
-  - [ ] Products used vs. limit (Trial 50, Pro 7,500, Pro Max 15,000)
-  - [ ] Monthly variant allowance used (Pro 15,000, Pro Max 20,000)
-  - [ ] Daily/weekly usage chart
-- [ ] Show usage for every account in the admin panel (`services/admin-traffic.js`)
-- [ ] Return usage headers on every API response: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`
-- [ ] Add a `GET /api/account/usage` endpoint
-- [ ] Email warnings at 80% and 100% of the daily or monthly allowance
-- [ ] Check that the counts match `account_api_usage` and the API history records
+### 3. Usage count: done, see [usage-count.md](usage-count.md)
+- [x] Count requests per API key and per account: today, this month, last 7/30/90 days (`api_usage_daily`)
+- [x] Count by endpoint and status code (2xx/4xx/5xx and each code), refused requests included
+- [x] Show it in the customer dashboard:
+  - [x] "X of Y requests used today" (already on Overview, with remaining and % used)
+  - [x] Products used vs. limit and monthly variant allowance (already on Overview for each plan)
+  - [x] Daily usage chart with hover details and a table view (Analytics → API usage)
+  - [x] Per-key table, by endpoint, by status code, error rate
+- [ ] Show usage for every account in the admin panel
+- [x] Return usage headers on every API response: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` (+ `Retry-After` on 429)
+- [x] Add a `GET /api/v1/account/usage` endpoint
+- [x] Email warnings at 80% and 100% of the daily or monthly allowance
+- [x] Tests (`tests/supabase/usage-metrics.test.mjs`)
+- [x] Release: `api_usage_daily` migration applied
+- [ ] Check after deploy that the counts match `account_api_usage` and the API history
 
 ### 4. Define and show the limits (so they can be discussed)
 - [ ] Write the current limits in one place (a config file or settings page):
@@ -68,7 +71,7 @@ This list covers changes to the system only. Paper revisions are left out: Chapt
   - [ ] Request body size: 1 MB / 10 MB
   - [ ] Repeated-request guard window (`daas-repeat-guard.js`)
 - [ ] Show the limits on the pricing page, in the docs and in the dashboard
-- [ ] Return clear 429 responses (message, which limit, when it resets, `Retry-After` header)
+- [x] Return clear 429 responses (message, which limit, when it resets, `Retry-After` header)
 - [ ] Check that each limit is reached at the right number (499 → 500 OK, 501 → 429)
 
 ---

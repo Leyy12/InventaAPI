@@ -7,6 +7,8 @@
 //   mfa_enabled / mfa_disabled / mfa_recovery_used / mfa_recovery_locked
 //   api_key_replaced / api_key_revoked
 //   api_key_new_app      an API key used from a new website or network
+//   api_key_rejections   50+ refused requests on a key within an hour (usage-metrics.js)
+//   api_key_spike        requests this hour > 3x the key's usual hour (usage-metrics.js)
 //   signed_out_everywhere
 //
 // Every event is stored in security_events (and audit_logs for the admin Audit page).
@@ -60,6 +62,10 @@ export const ALERTS = {
     body: `Your API key "${e.details.keyName}" was revoked at ${when(e.at)} (Philippine time). Requests with it are now refused.` }),
   api_key_new_app: e => ({ severity: 'warning', title: 'Your API key was used from a new place',
     body: `Your API key "${e.details.keyName}" was used from a new ${e.details.kind === 'domain' ? 'website' : 'network'}: ${e.details.label}, at ${when(e.at)} (Philippine time).\n\nIf you do not recognise it, block it in API Keys → Apps and regenerate the key (${SITE}/dashboard/api-keys).` }),
+  api_key_rejections: e => ({ severity: 'warning', throttleMs: LONG_THROTTLE_MS, title: 'Many refused requests on your API key',
+    body: `Your API key "${e.details.keyName}" had ${e.details.count} refused requests within an hour (latest at ${when(e.at)}, Philippine time). Refused today by status: ${e.details.codes || 'n/a'}.\n\n401/403 can mean a wrong or blocked key or an app you blocked; 429 means the allowance or rate limit was reached. If you do not recognise this traffic, regenerate the key in API Keys (${SITE}/dashboard/api-keys).` }),
+  api_key_spike: e => ({ severity: 'warning', throttleMs: LONG_THROTTLE_MS, title: 'Unusual jump in API requests',
+    body: `Your API key "${e.details.keyName}" made ${e.details.count} requests in the current hour (at ${when(e.at)}, Philippine time), more than 3 times its usual ${e.details.average} per hour over the last 7 days.\n\nIf this is expected (a launch or a batch job), no action is needed. Otherwise check API Keys → Apps for unknown users of the key and regenerate it (${SITE}/dashboard/api-keys).` }),
   signed_out_everywhere: e => ({ severity: 'info', throttleMs: 0, title: 'Signed out on all devices',
     body: `All devices were signed out of your account at ${when(e.at)} (Philippine time)${e.ip ? ` by a request from IP address ${e.ip}` : ''}.` }),
 };

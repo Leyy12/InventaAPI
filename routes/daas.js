@@ -9,6 +9,7 @@ import { normalizeSegment } from '../services/product-contract.js';
 import { chargeMonthlyProducts } from '../services/paid-monthly-quota.js';
 import { identifyConsumer, recordConsumer, consumerBlockedError, CONSUMER_COLLECTION } from '../services/api-consumers.js';
 import { getSecurityAlerts } from '../services/security-alerts.js';
+import { usageMeter, setRateLimitHeaders, getAllowanceWarnings } from '../services/usage-metrics.js';
 import { sendSecurityError } from '../services/api-key-security.js';
 
 // Data lives in the Supabase database (database/data-store.js).
@@ -20,6 +21,8 @@ function getDb() {
   return adminDb;
 }
 const router = express.Router();
+// Counts every response of a recognised API key (usage history, usage alerts).
+router.use(usageMeter());
 
 const { authenticateApiKey } = createDaaSSecurity({ getDb });
 const intelligence = createDaaSIntelligenceHandlers({ getDb });
@@ -255,6 +258,11 @@ router.get('/catalog', repeatGuard, authenticateApiKey, enforceRequestLimit, det
             const charged = await chargeMonthlyProducts(getDb(), { ...req.productCharge, consumerId: req.consumer?.id || null,
                 items: pageFormatted.map(product => ({ segment: normalizeSegment(product.segment) || 'general', variantKeys: keysOf(product) })) });
             quota = charged.usage;
+            // The charge is now known: report the allowance after this response.
+            setRateLimitHeaders(res, quota);
+            if (quota && Number.isFinite(quota.limit) && quota.used >= quota.limit * 0.8) {
+                void getAllowanceWarnings().then(check => check(req.apiKeyData.userId, quota)).catch(() => {});
+            }
             segmentUsage = charged.segments;
             countedVariants = charged.granted;
             if (charged.granted === 0 && charged.repeated === 0) {

@@ -77,7 +77,9 @@ const allowedOrigins = [
 const daasCors = cors({
     origin: '*',
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key']
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key'],
+    // Browser apps may read the allowance headers (services/usage-metrics.js).
+    exposedHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset', 'Retry-After']
 });
 app.use('/daas/v1', daasCors);
 

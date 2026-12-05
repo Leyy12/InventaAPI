@@ -52,7 +52,7 @@ straight to Supabase Auth (`supabase.auth.mfa.*`).
 
 ## Release steps
 
-1. Apply `supabase/migrations/20261205000000_mfa_recovery_codes.sql`.
+1. ~~Apply `supabase/migrations/20261205000000_mfa_recovery_codes.sql`~~ (applied 2026-12-05).
 2. In Supabase → Authentication → Multi-Factor, check that **TOTP** is enabled
    (it is by default).
 3. Deploy the API together with both apps. Until the admin panel is deployed,
