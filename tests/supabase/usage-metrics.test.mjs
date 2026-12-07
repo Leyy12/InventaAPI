@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createUsageMetrics, createAllowanceWarnings, allowanceMessage, statusClass, endpointName, usageMeter,
-  setRateLimitHeaders, setRetryAfter, REJECTION_THRESHOLD, SPIKE_MIN_REQUESTS } from '../../services/usage-metrics.js';
+  setRateLimitHeaders, setRetryAfter, REJECTION_THRESHOLD, SPIKE_MIN_REQUESTS, createAdminUsageHandler } from '../../services/usage-metrics.js';
 import { ALERTS } from '../../services/security-alerts.js';
 
 function memoryDb() {
@@ -151,4 +151,79 @@ test('the meter counts finished responses of recognised keys only', async () => 
   const anonymous = fakeRes(); meter({ originalUrl: '/daas/v1/catalog' }, anonymous, () => {}); anonymous.finish();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(recorded, [{ userId: 'u1', keyId: 'k1', keyName: 'Shop key', endpoint: '/daas/v1/catalog', statusCode: 429 }]);
+});
+
+// Admin → API Usage: every account's usage, with the same totals as the customer view.
+async function adminFixture() {
+  const ctx = setup('2026-11-20T10:00:00Z');
+  await ctx.metrics.record(req(200)); // u1, outside a 7-day window
+  ctx.set('2026-12-03T09:00:00Z');
+  await ctx.metrics.record(req(200, { userId: 'u2', keyId: 'k5', keyName: 'Pharmacy app' }));
+  await ctx.metrics.record(req(429, { userId: 'u2', keyId: 'k5' }));
+  ctx.set('2026-12-05T02:00:00Z');
+  await ctx.metrics.record(req(200)); await ctx.metrics.record(req(200, { keyId: 'k2' })); await ctx.metrics.record(req(500));
+  await ctx.metrics.record(req(401, { userId: 'gone', keyId: 'k8' }));
+  ctx.db.tables.set('users', new Map([['u1', { businessName: 'Corner Mart', email: 'owner@corner.ph', plan: 'pro' }],
+    ['u2', { fullName: 'Ana Cruz', email: 'ana@rx.ph', plan: 'pro_max' }]]));
+  return ctx;
+}
+const respond = () => {
+  const res = { statusCode: 200, headers: {}, body: null };
+  res.set = (k, v) => { res.headers[k] = v; return res; };
+  res.status = code => { res.statusCode = code; return res; };
+  res.json = body => { res.body = body; return res; };
+  return res;
+};
+
+test('admin usage: totals of every account, and one line per account', async () => {
+  const { metrics } = await adminFixture();
+  const all = await metrics.allUsage({ days: 7 });
+  assert.equal(all.period, 6, 'the November request is outside the 7 days');
+  assert.equal(all.today, 4);
+  assert.equal(all.daily.length, 7);
+  assert.deepEqual(all.daily.find(d => d.day === '2026-12-03'), { day: '2026-12-03', total: 2, success: 1, clientErrors: 1, serverErrors: 0 });
+  assert.deepEqual(all.codes, { 200: 3, 401: 1, 429: 1, 500: 1 });
+  assert.deepEqual(all.accounts.map(a => a.userId), ['u1', 'u2', 'gone'], 'busiest first');
+  const u1 = all.accounts[0];
+  assert.deepEqual({ ...u1 }, { userId: 'u1', today: 3, month: 3, period: 3, errors: 1, refused: 0, keys: 2, lastDay: '2026-12-05', errorRate: 33.33 });
+  const u2 = all.accounts[1];
+  assert.equal(u2.refused, 1); assert.equal(u2.today, 0); assert.equal(u2.lastDay, '2026-12-03'); assert.equal(u2.errorRate, 50);
+  // The admin totals agree with each account's own view.
+  for (const line of all.accounts) {
+    const own = await metrics.accountUsage(line.userId, { days: 7 });
+    assert.equal(own.period, line.period); assert.equal(own.today, line.today); assert.equal(own.month, line.month);
+  }
+  assert.equal((await metrics.allUsage({ days: 30 })).period, 7);
+});
+
+test('admin usage endpoint: names, emails and plans; deleted accounts marked; bad parameters refused', async () => {
+  const { db, metrics } = await adminFixture();
+  const handler = createAdminUsageHandler({ getDb: () => db, metrics: async () => metrics, log: { warn() {} } });
+  const res = respond();
+  await handler({ query: { days: '7' } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.headers['Cache-Control'], 'no-store');
+  assert.equal(res.body.accountCount, 3); assert.equal(res.body.truncated, false);
+  assert.deepEqual(res.body.accounts.map(a => [a.name, a.email, a.plan, a.deleted]),
+    [['Corner Mart', 'owner@corner.ph', 'pro', false], ['Ana Cruz', 'ana@rx.ph', 'pro_max', false], [null, null, null, true]]);
+  const fallback = respond();
+  await handler({ query: {} }, fallback);
+  assert.equal(fallback.body.days, 30);
+  for (const [query, code] of [[{ days: '0' }, 'INVALID_DAYS'], [{ days: '91' }, 'INVALID_DAYS'], [{ days: '7.5' }, 'INVALID_DAYS'],
+    [{ days: 'abc' }, 'INVALID_DAYS'], [{ user: 'u1' }, 'UNKNOWN_FIELD']]) {
+    const bad = respond();
+    await handler({ query }, bad);
+    assert.equal(bad.statusCode, 400, JSON.stringify(query)); assert.equal(bad.body.code, code);
+  }
+  const down = respond();
+  await createAdminUsageHandler({ getDb: () => db, metrics: async () => { throw new Error('db down'); }, log: { warn() {} } })({ query: {} }, down);
+  assert.equal(down.statusCode, 503); assert.equal(down.body.code, 'UNAVAILABLE');
+});
+
+test('admin usage route is admins only, and the panel links to it', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = file => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+  assert.match(read('routes/admin.js'), /router\.get\('\/usage', verifyAuthToken, requireAdmin, createAdminUsageHandler\(/u);
+  assert.match(read('admin-panel/src/components/layout/AdminSidebar.tsx'), /href: "\/usage"/u);
+  assert.match(read('admin-panel/src/app/usage/page.tsx'), /\/api\/v1\/admin\/usage\?days=/u);
 });

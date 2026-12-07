@@ -87,13 +87,47 @@ export function createUsageMetrics({ getDb, alerts = getSecurityAlerts, clock = 
     }
   }
 
-  // Usage of one account for the last `days` days (default 30), from its daily rows.
-  async function accountUsage(userId, { days = 30 } = {}) {
+  const period = days => {
     const now = clock();
     const span = Math.min(Math.max(Number.parseInt(days, 10) || 30, 1), 90);
-    const since = utcDay(new Date(now.getTime() - (span - 1) * 86400000));
+    return { now, span, since: utcDay(new Date(now.getTime() - (span - 1) * 86400000)) };
+  };
+
+  // Usage of one account for the last `days` days (default 30), from its daily rows.
+  async function accountUsage(userId, { days = 30 } = {}) {
+    const { now, span, since } = period(days);
     const snapshot = await db().collection(USAGE_COLLECTION).where('userId', '==', userId).where('day', '>=', since).get();
-    const rows = snapshot.docs.map(doc => doc.data()).filter(row => row.userId === userId);
+    return summarize(snapshot.docs.map(doc => doc.data()).filter(row => row.userId === userId), { now, span, since });
+  }
+
+  // Every account's usage for the admin panel: the same totals as accountUsage over all
+  // rows, plus one line per account (today, month, period, errors, keys, last active day).
+  async function allUsage({ days = 30 } = {}) {
+    const { now, span, since } = period(days);
+    const snapshot = await db().collection(USAGE_COLLECTION).where('day', '>=', since).get();
+    const rows = snapshot.docs.map(doc => doc.data()).filter(row => row?.userId && typeof row.day === 'string' && row.day >= since);
+    const summary = summarize(rows, { now, span, since });
+    const today = utcDay(now), month = today.slice(0, 7);
+    const accounts = new Map();
+    for (const row of rows) {
+      const total = count(row.total), errors = count(row.status?.['4xx']) + count(row.status?.['5xx']);
+      const entry = accounts.get(row.userId) || { userId: row.userId, today: 0, month: 0, period: 0, errors: 0, refused: 0,
+        keys: new Set(), lastDay: null };
+      entry.period += total; entry.errors += errors;
+      entry.refused += [...REFUSED].reduce((sum, code) => sum + count(row.codes?.[String(code)]), 0);
+      if (row.day === today) entry.today += total;
+      if (row.day.startsWith(month)) entry.month += total;
+      if (row.keyId) entry.keys.add(row.keyId);
+      if (total && (!entry.lastDay || row.day > entry.lastDay)) entry.lastDay = row.day;
+      accounts.set(row.userId, entry);
+    }
+    summary.accounts = [...accounts.values()].map(({ keys, ...entry }) => ({ ...entry, keys: keys.size,
+      errorRate: entry.period ? Math.round((entry.errors / entry.period) * 10000) / 100 : 0 }))
+      .sort((a, b) => b.period - a.period || a.userId.localeCompare(b.userId));
+    return summary;
+  }
+
+  function summarize(rows, { now, span, since }) {
     const today = utcDay(now), month = today.slice(0, 7);
     const daily = new Map(Array.from({ length: span }, (_, i) => {
       const day = utcDay(new Date(now.getTime() - (span - 1 - i) * 86400000));
@@ -134,7 +168,7 @@ export function createUsageMetrics({ getDb, alerts = getSecurityAlerts, clock = 
     };
   }
 
-  return { record, accountUsage };
+  return { record, accountUsage, allUsage };
 }
 
 let shared;
@@ -190,6 +224,39 @@ export function createAccountUsageHandler({ verifyIdToken, metrics = getUsageMet
     catch (error) {
       console.warn('[Usage] Account usage unavailable:', error.message);
       return res.status(503).json({ success: false, code: 'UNAVAILABLE', error: 'Usage is unavailable right now.' });
+    }
+  };
+}
+
+// GET /api/v1/admin/usage?days=30: every account's usage (admins only; the route checks
+// the role first). Each account line adds its name, email and plan from users/{uid}.
+export const ADMIN_USAGE_MAX_ACCOUNTS = 1000;
+export function createAdminUsageHandler({ getDb, metrics = getUsageMetrics, log = console }) {
+  return async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const unknown = Object.keys(req.query || {}).filter(name => name !== 'days');
+    if (unknown.length) return res.status(400).json({ code: 'UNKNOWN_FIELD', error: `Unknown parameter: ${unknown[0]}. Only days is accepted.` });
+    const raw = req.query?.days;
+    if (raw !== undefined && !/^(?:[1-9]|[1-8]\d|90)$/u.test(String(raw))) {
+      return res.status(400).json({ code: 'INVALID_DAYS', error: 'days must be a whole number from 1 to 90.' });
+    }
+    try {
+      const usage = await (await metrics()).allUsage({ days: raw ?? 30 });
+      const accountCount = usage.accounts.length, truncated = accountCount > ADMIN_USAGE_MAX_ACCOUNTS;
+      const lines = usage.accounts.slice(0, ADMIN_USAGE_MAX_ACCOUNTS);
+      const db = getDb();
+      const profiles = await Promise.all(lines.map(line => db.collection('users').doc(line.userId).get()
+        .then(doc => (doc.exists ? doc.data() : null), () => null)));
+      usage.accounts = lines.map((line, i) => {
+        const profile = profiles[i] || {};
+        const text = value => (typeof value === 'string' && value.trim() ? value.trim().slice(0, 200) : null);
+        return { ...line, name: text(profile.businessName) || text(profile.fullName), email: text(profile.email),
+          plan: text(profile.plan), deleted: !profiles[i] };
+      });
+      return res.json({ success: true, ...usage, accountCount, truncated });
+    } catch (error) {
+      log.warn?.('[Usage] Admin usage unavailable:', error.message);
+      return res.status(503).json({ code: 'UNAVAILABLE', error: 'Usage is unavailable right now.' });
     }
   };
 }

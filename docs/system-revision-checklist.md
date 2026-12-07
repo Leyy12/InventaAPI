@@ -54,7 +54,7 @@ This list covers changes to the system only. Paper revisions are left out: Chapt
   - [x] Products used vs. limit and monthly variant allowance (already on Overview for each plan)
   - [x] Daily usage chart with hover details and a table view (Analytics → API usage)
   - [x] Per-key table, by endpoint, by status code, error rate
-- [ ] Show usage for every account in the admin panel
+- [x] Show usage for every account in the admin panel (Admin → API Usage, `GET /api/v1/admin/usage`)
 - [x] Return usage headers on every API response: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` (+ `Retry-After` on 429)
 - [x] Add a `GET /api/v1/account/usage` endpoint
 - [x] Email warnings at 80% and 100% of the daily or monthly allowance

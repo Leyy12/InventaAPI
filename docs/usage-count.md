@@ -12,6 +12,7 @@ with the total and counts by status class, status code, endpoint and hour
 | Dashboard → Overview (existing) | Requests used today, daily limit, remaining; monthly products for paid plans |
 | Dashboard → Analytics → **API usage** | Requests today / this month / last 7, 30 or 90 days, error rate; requests-per-day chart (hover for successful / refused / server errors, or "Show as table"); per-key table; by endpoint; by status code |
 | Every DaaS response | `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` (Unix seconds) for the account allowance; `Retry-After` on 429. Exposed to browsers through CORS. |
+| Admin panel → **API Usage** | Every account: requests today / this month / last 7, 30 or 90 days, accounts with requests, error rate; requests-per-day chart for all accounts (hover, or "Show as table"); a table with one line per account (name, email, plan, today, month, period, error rate, keys, last request), searchable and sortable; by endpoint and by status code |
 | Email + bell | At 80% and at 100% of the allowance (daily requests, or monthly products on paid plans), once per level per allowance window |
 
 ## API
@@ -24,6 +25,22 @@ with the total and counts by status class, status code, endpoint and hour
   "hoursToday": [0, 3, ...], "keys": [{ "keyId": "…", "keyName": "Grocery POS", "today": 250, "month": 1200, "period": 5000 }],
   "endpoints": { "catalog": 5800 }, "codes": { "200": 5850, "429": 190 } }
 ```
+
+`GET /api/v1/admin/usage?days=30` (admins only; `days` 1–90, any other parameter is
+`400 UNKNOWN_FIELD`): the same totals over every account, plus `accounts`:
+
+```json
+{ "today": 4120, "month": 18300, "period": 61200, "errorRate": 2.1, "accountCount": 38, "truncated": false,
+  "daily": [...], "endpoints": {...}, "codes": {...},
+  "accounts": [{ "userId": "…", "name": "Corner Mart", "email": "owner@corner.ph", "plan": "pro", "deleted": false,
+    "today": 250, "month": 1200, "period": 5000, "errors": 40, "refused": 12, "errorRate": 0.8, "keys": 1, "lastDay": "2026-12-07" }] }
+```
+
+Accounts are sorted busiest first. Up to 1,000 are listed (`truncated: true` beyond
+that); the totals always include every account. An account whose profile was deleted
+is still listed, with `deleted: true`. The look-up reads every row since the first day
+of the period: one row per key per day, so it stays small. If it grows large, add an
+index on `data->>'day'`.
 
 ## Usage-based security alerts
 
@@ -42,4 +59,5 @@ Also in `services/usage-metrics.js`, sent through the security alerts (`docs/sec
 
 ## Tests
 
-`node --test tests/supabase/usage-metrics.test.mjs`
+`node --test tests/supabase/usage-metrics.test.mjs` (also covers the admin totals, which
+must agree with each account's own view, and the admin endpoint's checks)
