@@ -5,6 +5,7 @@ import { createIpRateLimiter } from '../services/rate-limit-client-ip.js';
 import { createEmailSender } from '../services/email-delivery.js';
 import { createEmailVerificationHandlers, createPasswordResetHandlers } from '../services/email-verification.js';
 import { createMfaRecoveryHandlers } from '../services/mfa-recovery.js';
+import { createMfaEmailHandlers } from '../services/mfa-email.js';
 import { getSecurityAlerts } from '../services/security-alerts.js';
 import { createSecurityHandlers } from '../services/security-routes.js';
 import { AUTH_EMAIL_IP_LIMIT, MFA_RECOVER_IP_LIMIT, FAILED_LOGIN_REPORT_IP_LIMIT } from '../functions/system-limits.mjs';
@@ -79,6 +80,11 @@ router.post('/mfa/recovery-codes', allowFields([]),
   requireRecentMfa({ verifyIdToken: token => getAuth().verifyIdToken(token) }), mfaRecovery.generate);
 router.delete('/mfa/recovery-codes', mfaRecovery.remove);
 router.post('/mfa/recover', allowFields(['code']), recoverLimits.verifyClientIp, recoverLimits.limiter, mfaRecovery.recover);
+
+// Admin sign-in confirmed with an emailed code instead of an authenticator app.
+const mfaEmail = createMfaEmailHandlers({ getDb: () => getDataStore(), auth: () => getAuth(), sendEmail });
+router.post('/mfa/email/send', allowFields([]), verifyClientIp, limiter, mfaEmail.send);
+router.post('/mfa/email/verify', allowFields(['code']), recoverLimits.verifyClientIp, recoverLimits.limiter, mfaEmail.verify);
 
 // Security alerts: wrong passwords reported by the login pages, the account's security
 // log, and signing out on every device.

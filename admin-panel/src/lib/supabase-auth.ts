@@ -201,6 +201,15 @@ async function apiCall<T>(path: string, method: "GET" | "POST" | "DELETE", body?
   return payload as T;
 }
 
+/** Admin without an authenticator app: emails a 6-digit code for this sign-in. */
+export async function sendEmailSignInCode(): Promise<{ sentTo?: string; confirmed?: boolean }> {
+  return apiCall<{ sentTo?: string; confirmed?: boolean }>("/mfa/email/send", "POST");
+}
+/** Confirms this sign-in with the emailed code. */
+export async function verifyEmailSignInCode(code: string): Promise<void> {
+  await apiCall("/mfa/email/verify", "POST", { code: code.replace(/\s+/g, "") });
+}
+
 /** Finishes a waiting sign-in with a one-time recovery code. This turns two-factor sign-in off. */
 export async function recoverWithCode(code: string): Promise<{ user: User }> {
   await apiCall("/mfa/recover", "POST", { code });
