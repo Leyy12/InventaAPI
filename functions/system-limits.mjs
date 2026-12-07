@@ -31,6 +31,9 @@ export const MFA_RECOVER_IP_LIMIT = Object.freeze({ windowMs: 15 * MINUTE, max: 
 export const FAILED_LOGIN_REPORT_IP_LIMIT = Object.freeze({ windowMs: 15 * MINUTE, max: 30 });
 export const MFA_RECOVERY_MAX_FAILED = 5; // per account, then locked for:
 export const MFA_RECOVERY_LOCK_MS = 15 * MINUTE;
+// Sensitive actions (API keys, plan change, account deletion, new recovery codes) need an
+// authenticator code entered within this time, or the person is asked for it again.
+export const MFA_STEP_UP_MAX_AGE_MS = 10 * MINUTE;
 export const FAILED_LOGIN_ALERT_THRESHOLD = 5; // wrong passwords in 15 minutes → email alert
 export const FAILED_LOGIN_WINDOW_MS = 15 * MINUTE;
 
@@ -72,6 +75,7 @@ export const LIMITS = Object.freeze({
   },
   security: {
     recoveryCodeFailuresBeforeLock: MFA_RECOVERY_MAX_FAILED, recoveryLockMinutes: MFA_RECOVERY_LOCK_MS / MINUTE,
+    mfaReconfirmMinutes: MFA_STEP_UP_MAX_AGE_MS / MINUTE,
     failedLoginAlertAfter: FAILED_LOGIN_ALERT_THRESHOLD, failedLoginWindowMinutes: FAILED_LOGIN_WINDOW_MS / MINUTE,
     rejectionAlertPerHour: REJECTION_ALERT_THRESHOLD, spikeMinRequests: SPIKE_MIN_REQUESTS, spikeFactor: SPIKE_FACTOR,
     allowanceWarningPercents: ALLOWANCE_WARNING_PERCENTS,

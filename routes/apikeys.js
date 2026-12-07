@@ -6,8 +6,11 @@ import { createApiHistoryHandler, createApiHistoryDeleteHandler } from '../servi
 import { createCustomerNotifier, messages } from '../services/customer-notify.js';
 import { getSecurityAlerts } from '../services/security-alerts.js';
 import { allowFields } from '../services/response-format.js';
+import { requireRecentMfa } from '../services/mfa-step-up.js';
 
 const router = express.Router();
+// Creating, replacing and revoking a key need a recent authenticator code (two-factor accounts).
+const recentMfa = requireRecentMfa({ verifyIdToken: token => getAuth().verifyIdToken(token) });
 const handlers = createApiKeyHandlers({
   monthlyCutoverAt: process.env.FREE_MONTHLY_QUOTA_CUTOVER_AT,
   vaultSecret: process.env.API_KEY_ENCRYPTION_SECRET,
@@ -18,7 +21,7 @@ const handlers = createApiKeyHandlers({
 
 // Every handler verifies the bearer token, derives identity, and checks ownership.
 // userId and userEmail are sent by older dashboards and ignored (the sign-in decides).
-router.post('/generate', allowFields(['keyName', 'linkedProductIds', 'linkedVariantSelections', 'linkedProducts', 'userId', 'userEmail']), handlers.create);
+router.post('/generate', allowFields(['keyName', 'linkedProductIds', 'linkedVariantSelections', 'linkedProducts', 'userId', 'userEmail']), recentMfa, handlers.create);
 router.post('/add-products', allowFields(['linkedProductIds', 'linkedVariantSelections', 'linkedProducts']), handlers.addProducts);
 router.get('/', handlers.list);
 router.get('/history', createApiHistoryHandler({
@@ -36,10 +39,10 @@ router.get('/consumers', handlers.consumers);
 router.patch('/consumers/:consumerId', allowFields(['blocked']), handlers.blockConsumer);
 router.get('/:id', handlers.view);
 router.get('/:id/secret', handlers.reveal);
-router.post('/:id/replace', allowFields([]), handlers.replace);
+router.post('/:id/replace', allowFields([]), recentMfa, handlers.replace);
 router.patch('/:id/products', allowFields(['linkedProductIds', 'linkedVariantSelections', 'linkedProducts', 'expectedScopeVersion']), handlers.products);
 router.patch('/:id', handlers.rename);
 // Preserve the existing DELETE-as-revocation contract; account usage is never deleted.
-router.delete('/:id', handlers.revoke);
+router.delete('/:id', recentMfa, handlers.revoke);
 
 export default router;

@@ -6,6 +6,7 @@ import "./theme.css"; // light mode (after globals so it wins)
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import AdminLayoutWrapper from "@/components/layout/AdminLayoutWrapper";
 import AppDialogHost from "@/components/shared/AppDialog";
+import MfaReconfirmDialog from "@/components/auth/MfaReconfirmDialog";
 import { AdminAuthProvider } from "@/lib/supabase/admin-auth-context";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -38,6 +39,7 @@ export default function RootLayout({
               {children}
             </AdminLayoutWrapper>
             <AppDialogHost />
+            <MfaReconfirmDialog />
           </AdminAuthProvider>
         </Suspense>
       </body>

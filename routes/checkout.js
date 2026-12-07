@@ -5,6 +5,7 @@ import { createPaymentHandlers } from '../services/payment-checkout.js';
 import { createPaymongoCheckout, expirePaymongoCheckout } from '../services/paymongo-checkout.js';
 import { paymentConfiguration } from '../services/payment-contract.js';
 import { allowFields } from '../services/response-format.js';
+import { requireRecentMfa } from '../services/mfa-step-up.js';
 
 const router = express.Router();
 const handlers = createPaymentHandlers({
@@ -20,6 +21,7 @@ const handlers = createPaymentHandlers({
   expireSession: args => expirePaymongoCheckout({ ...args, request: globalThis.fetch }),
   report: issue => console.error('[PAYMENT CHECKOUT]', issue),
 });
-router.post('/create-gcash', allowFields(['plan', 'requestPolicyVersion']), handlers.checkout);
+router.post('/create-gcash', allowFields(['plan', 'requestPolicyVersion']),
+  requireRecentMfa({ verifyIdToken: token => getAuth().verifyIdToken(token) }), handlers.checkout);
 router.get('/subscription-status', handlers.status);
 export default router;

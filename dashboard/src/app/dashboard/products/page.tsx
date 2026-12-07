@@ -18,6 +18,7 @@ import { activeCustomerSegment, scopeCustomerProducts } from '../../../../../ser
 import AddProductModal from "@/components/products/AddProductModal";
 import { productImageSource, showProductImageFallback } from '@/lib/product-image-url';
 import { useAuth } from "@/lib/supabase/auth-context";
+import { withRecentMfa } from "@/lib/supabase-auth";
 import { getBaseSize, hasNearExpiry, type Product } from "@/lib/products-service";
 import { selectedLinkedProducts } from "@/lib/linked-product-selection";
 import { apiKeyRequest } from "@/lib/api-keys";
@@ -484,8 +485,6 @@ function CustomerCatalogSession() {
         alert("You must be logged in to generate an API key.");
         return;
       }
-      const idToken = await currentUser.getIdToken();
-
       const selectedItems = selectedLinkedProducts(products, appUser, selectedProducts);
       const selectedProductsList = selectedItems
         .map(p => ({ id: p.id!, name: p.name, sku: p.sku || '', segment: p.segment }));
@@ -504,11 +503,12 @@ function CustomerCatalogSession() {
         }
       });
 
-      const response = await fetch(`${API_URL}/api/v1/api-keys/generate`, {
+      // Two-factor accounts may be asked for their authenticator code again first.
+      const response = await withRecentMfa(async () => fetch(`${API_URL}/api/v1/api-keys/generate`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`
+          Authorization: `Bearer ${await currentUser.getIdToken()}`
         },
         body: JSON.stringify({
           userId: currentUser.uid,
@@ -519,7 +519,7 @@ function CustomerCatalogSession() {
           linkedProductIds: finalLinkedProductIds,
           linkedVariantSelections: finalLinkedVariantSelections
         })
-      });
+      }));
 
       const data = await response.json();
 

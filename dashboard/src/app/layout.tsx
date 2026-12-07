@@ -6,6 +6,7 @@ import "./theme.css"; // light mode (after globals so it wins)
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import LayoutWrapper from "@/components/layout/LayoutWrapper";
 import AppDialogHost from "@/components/shared/AppDialog";
+import MfaReconfirmDialog from "@/components/auth/MfaReconfirmDialog";
 import { AuthProvider } from "@/lib/supabase/auth-context";
 import { PlanRequestPolicyProvider } from '@/lib/plan-request-policy';
 
@@ -39,6 +40,7 @@ export default function RootLayout({
               {children}
             </LayoutWrapper></PlanRequestPolicyProvider>
             <AppDialogHost />
+            <MfaReconfirmDialog />
           </AuthProvider>
         </Suspense>
       </body>

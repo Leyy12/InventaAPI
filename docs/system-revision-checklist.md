@@ -36,7 +36,7 @@ This list covers changes to the system only. Paper revisions are left out: Chapt
 - [x] Make MFA required for admin accounts (setup step at admin login, `ADMIN_MFA_REQUIRED`)
 - [x] Rate-limit and lock out wrong recovery codes (5 tries, then 15 minutes); authenticator codes are limited by Supabase
 - [x] Audit log entries for recovery codes created, used and locked
-- [ ] Also ask for MFA again before sensitive actions (create/regenerate/revoke an API key, change plan, delete the account, change password or email)
+- [x] Also ask for MFA again before sensitive actions: create/replace/revoke an API key, plan checkout, delete the account, new recovery codes (code from the last 10 minutes, `MFA_REAUTH_REQUIRED`). Password change already needs an emailed code; there is no email change
 - [x] Email alert when MFA is turned on or off, or a recovery code is used
 - [x] Tests: assurance level, refusal without code, admin rule, recovery codes, lockout (`tests/supabase/mfa.test.mjs`)
 - [x] Release: `mfa_recovery_codes` migration applied

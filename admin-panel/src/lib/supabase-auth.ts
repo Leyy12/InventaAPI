@@ -146,20 +146,56 @@ export async function verifyMfaCode(code: string): Promise<{ user: User }> {
   return settled();
 }
 
+// ── Confirming sensitive actions ─────────────────────────────────────────────
+// Creating, replacing or revoking an API key, starting a plan checkout, deleting the
+// account and making new recovery codes need an authenticator code entered in the last
+// few minutes. When the API answers MFA_REAUTH_REQUIRED, the code dialog
+// (MfaReconfirmDialog) asks for it and the request is sent once more.
+export const MFA_REAUTH_REQUIRED = "MFA_REAUTH_REQUIRED";
+let reconfirmPrompt: (() => Promise<boolean>) | null = null;
+/** The dialog registers itself here; returns the function that removes it. */
+export function setReconfirmPrompt(prompt: () => Promise<boolean>): () => void {
+  reconfirmPrompt = prompt;
+  return () => { if (reconfirmPrompt === prompt) reconfirmPrompt = null; };
+}
+async function asksForCode(response: Response): Promise<boolean> {
+  if (response.status !== 403) return false;
+  const body = await response.clone().json().catch(() => null) as { code?: unknown } | null;
+  return body?.code === MFA_REAUTH_REQUIRED;
+}
+/**
+ * Sends a request that may need the authenticator code again. `send` must read the
+ * sign-in token itself (user.getIdToken()), so the retry carries the new one. If the
+ * person cancels, the API's own refusal is returned for the caller to show.
+ */
+export async function withRecentMfa(send: () => Promise<Response>): Promise<Response> {
+  const first = await send();
+  if (!reconfirmPrompt || !(await asksForCode(first))) return first;
+  return (await reconfirmPrompt()) ? send() : first;
+}
+/** Enters the authenticator code again in a signed-in session (MfaReconfirmDialog). */
+export const reconfirmMfaCode = (code: string) => verifyMfaCode(code);
+
 async function apiCall<T>(path: string, method: "GET" | "POST" | "DELETE", body?: unknown): Promise<T> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw authError("auth/user-token-expired", "Your session has ended. Please sign in again.");
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}/api/v1/auth${path}`, { method,
-      headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined });
-  } catch { throw authError("auth/network-request-failed", "Network error. Check your connection and try again."); }
+    response = await withRecentMfa(async () => {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw authError("auth/user-token-expired", "Your session has ended. Please sign in again.");
+      return fetch(`${API_BASE}/api/v1/auth${path}`, { method,
+        headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+        body: body ? JSON.stringify(body) : undefined });
+    });
+  } catch (cause) {
+    if ((cause as AuthError | null)?.code === "auth/user-token-expired") throw cause;
+    throw authError("auth/network-request-failed", "Network error. Check your connection and try again.");
+  }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const code = response.status === 429 ? "auth/too-many-requests"
-      : payload?.code === "CODE_INVALID" ? "auth/invalid-verification-code" : "auth/network-request-failed";
+      : payload?.code === "CODE_INVALID" ? "auth/invalid-verification-code"
+      : payload?.code === MFA_REAUTH_REQUIRED ? "auth/requires-recent-login" : "auth/network-request-failed";
     throw authError(code, payload?.error || "Two-factor sign-in is unavailable right now. Please try again.");
   }
   return payload as T;

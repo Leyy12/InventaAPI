@@ -9,6 +9,7 @@ import { getSecurityAlerts } from '../services/security-alerts.js';
 import { createSecurityHandlers } from '../services/security-routes.js';
 import { AUTH_EMAIL_IP_LIMIT, MFA_RECOVER_IP_LIMIT, FAILED_LOGIN_REPORT_IP_LIMIT } from '../functions/system-limits.mjs';
 import { allowFields } from '../services/response-format.js';
+import { requireRecentMfa } from '../services/mfa-step-up.js';
 
 // Sign-in accounts live in Supabase Auth (services/supabase-auth.js).
 
@@ -74,7 +75,8 @@ const mfaRecovery = createMfaRecoveryHandlers({ getDb: () => getDataStore(), aut
 const recoverLimits = createIpRateLimiter({ ...MFA_RECOVER_IP_LIMIT,
   message: 'Too many recovery attempts from this network. Please try again in 15 minutes.' });
 router.get('/mfa/recovery-codes', mfaRecovery.status);
-router.post('/mfa/recovery-codes', allowFields([]), mfaRecovery.generate);
+router.post('/mfa/recovery-codes', allowFields([]),
+  requireRecentMfa({ verifyIdToken: token => getAuth().verifyIdToken(token) }), mfaRecovery.generate);
 router.delete('/mfa/recovery-codes', mfaRecovery.remove);
 router.post('/mfa/recover', allowFields(['code']), recoverLimits.verifyClientIp, recoverLimits.limiter, mfaRecovery.recover);
 
