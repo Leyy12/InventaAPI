@@ -106,6 +106,18 @@ export default function PlanCards({ plans, onSelect, isDisabled = () => false, c
           {button("pro_max", "bg-white/5 hover:bg-white/10 border border-white/10")}
         </div>
       </div>
+      {/* Pay as you go: prepaid, topped up from Plan & Billing after signing in. */}
+      <section aria-labelledby="payg-pricing" className="mx-auto mt-8 flex max-w-6xl flex-col gap-4 rounded-2xl border border-cyan-500/30 bg-cyan-500/[0.04] p-6 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-cyan-300">No monthly fee</p>
+          <h3 id="payg-pricing" className="mt-1 text-lg font-bold text-white">Pay as you go</h3>
+          <p className="mt-1 max-w-2xl text-sm text-slate-400">₱50 per 1,000 products from a prepaid balance. Top up ₱100, ₱500 or ₱1,000; the credit never expires. One API key for all three segments, an optional monthly spending cap, and an email when your balance gets low.</p>
+        </div>
+        <div className="shrink-0 text-left sm:text-right">
+          <p className="text-3xl font-extrabold text-white">₱50<span className="text-sm font-normal text-slate-400"> / 1,000 products</span></p>
+          <p className="mt-1 text-xs text-slate-400">Top up from Plan &amp; Billing after signing in.</p>
+        </div>
+      </section>
       <PlanLimits title="Limits by plan" className="mt-8" />
     </>
   );

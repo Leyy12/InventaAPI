@@ -9,6 +9,7 @@ import { usePlanCatalog, useAccountRequestAllowance } from '@/lib/plan-request-p
 import SubscriptionModal from '@/components/subscription/SubscriptionModal';
 import FreeTrialContent from '@/components/subscription/FreeTrialContent';
 import PlanLimits from '@/components/subscription/PlanLimits';
+import PaygPanel from '@/components/subscription/PaygPanel';
 
 type PaidPlanId = 'pro' | 'pro_max';
 
@@ -115,11 +116,12 @@ export default function PlanBillingPage() {
         <p className="text-sm text-slate-400">{paidAllowanceLabel(entitlement) ?? requestAllowanceLabel(requestAllowance)}. Standard security, abuse protection, and IP rate limits still apply.</p>
       </div>}
       {upgradeRequired && <p className="mt-5 border-t border-slate-700/70 pt-5 text-sm leading-6 text-amber-100/90">
-        Your one-time Trial has ended. Upgrade to Pro or Pro Max to restore protected API access. Your account and existing API keys remain available.
+        Your one-time Trial has ended. Upgrade to Pro or Pro Max, or top up Pay as you go below, to restore protected API access. Your account and existing API keys remain available.
       </p>}
       {!paid && !upgradeRequired && <p className="mt-5 border-t border-slate-700/70 pt-5 text-sm text-slate-300">Plan details are being verified. Please refresh in a moment.</p>}
     </section>}
     {trial && <p className="text-sm text-slate-300">Current Trial request allowance: {requestAllowanceLabel(requestAllowance, true)}.</p>}
+    <PaygPanel canTopUp={entitlement.canTopUp ?? !(entitlement.activePro && ['Pro', 'Pro Max'].includes(entitlement.plan))} />
 
     {cancelledPlan && <div role="status" className="flex flex-col gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
       <div className="flex items-start gap-3">
@@ -146,7 +148,7 @@ export default function PlanBillingPage() {
     <section id="upgrade" aria-label={paid ? 'Paid plan options' : 'Upgrade options'} className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div><p className="text-sm font-semibold uppercase tracking-[0.14em] text-cyan-300">Plan options</p>
-          <h2 className="mt-1 text-2xl font-bold text-white">{paid ? 'Manage your paid plan' : 'Choose the plan that fits'}</h2></div>
+          <h2 className="mt-1 text-2xl font-bold text-white">{entitlement.activePayg ? 'Or switch to a monthly plan' : paid ? 'Manage your paid plan' : 'Choose the plan that fits'}</h2></div>
         <p className="text-sm text-slate-400">Purchases are confirmed by the server.</p>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-8 pt-4 lg:items-stretch">
@@ -154,7 +156,7 @@ export default function PlanBillingPage() {
         <PlanCard planId="pro_max" currentPlan={entitlement.plan} canPurchase={entitlement.canPurchaseProMax} onChoose={purchase} />
       </div>
     </section>
-    <PlanLimits currentPlan={trial ? 'free_trial' : entitlement.plan === 'Pro Max' ? 'pro_max' : entitlement.plan === 'Pro' ? 'pro' : null} />
+    <PlanLimits currentPlan={trial ? 'free_trial' : entitlement.plan === 'Pro Max' ? 'pro_max' : entitlement.plan === 'Pro' ? 'pro' : entitlement.activePayg ? 'payg' : null} />
     <SubscriptionModal isOpen={purchaseOpen} selectedPlan={purchasePlan} onClose={() => setPurchaseOpen(false)} />
   </div>;
 }

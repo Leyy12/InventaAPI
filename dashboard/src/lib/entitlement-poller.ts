@@ -1,6 +1,8 @@
 interface TimedEntitlement {
   activePro: boolean;
   activeTrial?: boolean;
+  // Pay as you go: prepaid, no deadline (secondsRemaining is 0).
+  activePayg?: boolean;
   secondsRemaining: number;
 }
 
@@ -61,7 +63,9 @@ export function createEntitlementPoller<T extends TimedEntitlement>({
       const state = await read();
       if (!running || request !== generation) return null;
       const remaining = state.secondsRemaining * 1000 - (now() - requestedAt);
-      if (state.activePro || state.activeTrial) {
+      if (state.activePayg === true) {
+        activeUntil = null;
+      } else if (state.activePro || state.activeTrial) {
         // Invalid or already-expired active claims cannot reopen protected UI.
         if (!Number.isFinite(remaining) || remaining <= 0) {
           clearState();
