@@ -61,7 +61,9 @@ logged.
 
 ## Error format
 
-Errors are JSON. Product API errors use `error` (a code) and `message`, and quota
-errors add `quota`. Unexpected server errors return `500` with
+Every error is JSON with `success: false`, `code` (a stable code), `message` (a
+sentence for people) and `error` (kept for older clients). Some add details, such as
+`quota` on `429`. Unexpected server errors return `500` with
 "An internal server error occurred. Transaction halted for data safety.", and the
-details go to the server log only.
+details go to the server log only. Malformed JSON is `400 INVALID_JSON`, not a `500`.
+See [api-accuracy.md](api-accuracy.md).

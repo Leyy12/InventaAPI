@@ -10,6 +10,7 @@ const h2 = 'text-xl font-semibold text-white';
 const code = 'code-panel rounded-lg p-4 overflow-x-auto text-xs';
 
 const proMaxExample = {
+  success: true,
   status: 'success',
   meta: {
     count: 1, total: 1, keyName: 'Pro Max API key', plan: 'Pro Max', variantsSent: 8,
@@ -81,11 +82,11 @@ export default function DocsPage() {
       <ul className="list-disc pl-5 space-y-1">
         <li><code>segment</code>: <code>Grocery</code>, <code>Pharmacy</code> or <code>Hardware</code> returns only that segment&apos;s products. Useful with a Pro Max key, which holds all three: each of your stores can ask for just its own products and use only what it needs.</li>
         <li><code>q</code> (or <code>search</code>): search product text.</li>
-        <li><code>page</code> and <code>perPage</code>: page through large catalogs. Follow <code>meta.pagination</code>.</li>
+        <li><code>page</code> and <code>perPage</code>: page through large catalogs. Follow <code>meta.pagination</code>. Both must be whole numbers of 1 or more; a page past the end returns no products (<code>hasNextPage: false</code>).</li>
       </ul>
       <pre className={code}>{`GET /daas/v1/catalog?segment=Grocery
 x-api-key: YOUR_API_KEY`}</pre>
-      <p>The response has <code>status: &quot;success&quot;</code>, <code>meta</code> and <code>products</code> (not <code>success/data</code>). Product IDs are strings. Read fields and variants from each product; do not assume every product has a variant or SKU.</p>
+      <p>The response has <code>status: &quot;success&quot;</code>, <code>meta</code> and <code>products</code> (there is no <code>data</code> wrapper), plus <code>success: true</code>. Product IDs are strings. Read fields and variants from each product; do not assume every product has a variant or SKU.</p>
       <p className="font-semibold text-white">Usage fields in <code>meta</code> (Pro and Pro Max)</p>
       <ul className="list-disc pl-5 space-y-1">
         <li><code>quota</code>: this month&apos;s products for your account (<code>used</code> including this response, <code>limit</code>, <code>remaining</code>, <code>resetsAt</code>).</li>
@@ -122,7 +123,7 @@ x-api-key: YOUR_API_KEY`}</pre>
         <li><code>403 UPGRADE_REQUIRED</code>: no active Trial or paid plan. <code>403 CONSUMER_BLOCKED</code>: the key owner blocked this website or app. Other <code>403</code>: account, plan or product scope denied.</li>
         <li><code>429</code>: the monthly product allowance is used up, or too many requests from one IP address ({daasIp} per minute). Respect the reset time in <code>quota</code> or the <code>Retry-After</code> header.</li>
         <li>503 with QUOTA_CUTOVER_PENDING: paid account activation hold. Other <code>500</code>/<code>503</code>: server or verification unavailable.</li>
-        <li><code>400</code>: malformed sale or date range. <code>409</code>: conflicting sale reference.</li>
+        <li><code>400</code>: a bad request. <code>INVALID_PAGE</code> (page or perPage not a whole number of 1 or more), <code>INVALID_SEGMENT</code> (not Grocery, Pharmacy or Hardware), <code>INVALID_JSON</code>, <code>UNKNOWN_FIELD</code> (a field the endpoint does not accept; the response lists the allowed fields), or a malformed sale or date range. <code>404 NOT_FOUND</code>: no such endpoint. <code>409</code>: conflicting sale reference.</li>
       </ul>
       <p className="font-semibold text-white">When creating keys or adding products</p>
       <ul className="list-disc pl-5 space-y-1">
@@ -130,7 +131,7 @@ x-api-key: YOUR_API_KEY`}</pre>
         <li><code>409 PRO_SINGLE_KEY</code> / <code>PRO_MAX_SINGLE_KEY</code> / <code>TRIAL_KEY_LIMIT</code>: your plan includes one key. Add products to it instead.</li>
         <li><code>400 KEY_PRODUCT_LIMIT</code>: the key is full (Pro 7,500, Pro Max 15,000 products, each variant counting as one).</li>
       </ul>
-      <p>Errors use flat <code>error</code> (code) and <code>message</code> fields; some include quota metadata. Do not retry by generating keys.</p>
+      <p>Every error has the same fields: <code>success: false</code>, <code>code</code> (stable, for your code), <code>message</code> (for people) and <code>error</code> (the same code or message, kept for older clients). Some add details such as <code>quota</code>. Do not retry by generating keys.</p>
       <p>Need help? <a href="mailto:support@inventaapi.com" className="text-indigo-300">Contact support</a>.</p>
     </section>
   </div>;

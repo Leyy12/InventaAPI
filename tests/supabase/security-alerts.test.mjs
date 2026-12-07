@@ -51,7 +51,8 @@ test('devices are told apart by browser and operating system', () => {
 
 test('every alert type has a title and a body', () => {
   for (const type of ALERT_TYPES) {
-    const alert = ALERTS[type]({ at: new Date(), ip: '203.0.113.9', details: { device: 'Chrome on Windows', attempts: 5, keyName: 'Shop', kind: 'ip', label: '203.0.113.0/24' } });
+    const alert = ALERTS[type]({ at: new Date(), ip: '203.0.113.9', details: { device: 'Chrome on Windows', attempts: 5, keyName: 'Shop', kind: 'ip', label: '203.0.113.0/24',
+      count: 50, codes: '401: 40, 429: 10', average: 12.5 } });
     assert.ok(alert.title && alert.body && alert.severity, type);
     assert.doesNotMatch(alert.body, /undefined/u, type);
   }

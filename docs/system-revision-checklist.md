@@ -103,16 +103,17 @@ Current state: smoke and load tests were run. The deployed 20-user test from the
 - [ ] Export Grafana dashboards and k6 summaries (JSON/HTML) as evidence
 - [ ] Update `docs/TEST-RESULTS.txt` with every result, passed or failed
 
-### 6. API accuracy and request consistency
-- [ ] Same request, same response: check repeated GETs return identical data
-- [ ] Data accuracy: check API output against the database for a sample of products (stock, price, variants)
-- [ ] Check that concurrent writes don't lose updates (stock, usage counters)
-- [ ] Check that each key only returns its own scoped and segment products
-- [ ] Use one consistent response format on every endpoint (success and error)
-- [ ] Use correct status codes (200/201/400/401/403/404/409/429/500)
-- [ ] Validate input on every write endpoint and reject unknown fields
-- [ ] Add an automated accuracy test (k6 checks or Jest) that compares responses against expected data
-- [ ] Record accuracy %: correct responses ÷ total requests
+### 6. API accuracy and request consistency: done, see [api-accuracy.md](api-accuracy.md)
+- [x] Same request, same response: 5 repeated reads return identical products in the same order; pages cover the catalog exactly once
+- [x] Data accuracy: every product returned is compared field by field with the stored row (name, segment, category, SKU, size, every variant's stock). Prices are never sent by the Product API; the test checks none leak
+- [x] Concurrent writes don't lose updates: 12 concurrent stock changes and 8 concurrent catalog reads (allowance and request counters) all counted exactly
+- [x] Each key only returns its own products; a Trial only its segment; `?segment=` and variant selections respected; archived, draft and missing products never sent
+- [x] One response format: `success: true` on success; `success: false`, `code`, `message`, `error` on every error (`services/response-format.js`)
+- [x] Correct status codes: JSON `404` for unknown paths, `400` for broken JSON (was `500`), `400` for bad catalog `page`/`segment` (was `200`), `401`/`403` on notifications (was open to anyone)
+- [x] Input validated on write endpoints; unknown fields refused with `400 UNKNOWN_FIELD`
+- [x] Automated accuracy test: `tests/supabase/api-accuracy.test.mjs` (real app, real Postgres)
+- [x] Accuracy recorded: 378/378 checks (100%) after the fixes; 356/374 (95.19%) on the code before
+- [ ] Check after deploy: run the format and status-code cases against the deployed API
 
 ---
 
