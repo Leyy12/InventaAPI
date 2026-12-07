@@ -6,7 +6,8 @@ import { setRateLimitHeaders, setRetryAfter, getAllowanceWarnings } from './usag
 export function createDaaSSecurity({ getDb, clock = () => new Date(), cutoverAt = null, monthlyCutoverAt = null,
   allowanceWarnings = getAllowanceWarnings }) {
   const warn = (userId, usage) => {
-    if (!usage || !Number.isFinite(usage.limit) || !Number.isFinite(usage.used) || usage.used < usage.limit * 0.8) return;
+    // Pay as you go has no allowance: its low-balance emails come from the charge.
+    if (!usage || usage.period === 'payg' || !Number.isFinite(usage.limit) || !Number.isFinite(usage.used) || usage.used < usage.limit * 0.8) return;
     void Promise.resolve().then(allowanceWarnings).then(check => check?.(userId, usage, clock())).catch(() => {});
   };
   return {

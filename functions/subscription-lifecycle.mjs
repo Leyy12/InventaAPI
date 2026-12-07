@@ -10,6 +10,7 @@ export const PLAN_LEVELS = Object.freeze({ free: 0, starter: 0, pro: 1, professi
 export const planKind = value => {
   const name = typeof value === 'string' ? value.toLowerCase() : '';
   if (name === 'pro max') return 'pro_max';
+  if (name === 'pay as you go') return 'payg';
   if (name === 'pro' || name === 'professional') return 'pro';
   if (name === 'free' || name === 'starter') return 'free';
   if (name === 'enterprise' || name === 'unlimited') return 'legacy_unlimited';
@@ -17,6 +18,8 @@ export const planKind = value => {
 };
 // Legacy storage envelope retained for signup/normalization compatibility only.
 // evaluateEntitlement never grants this monthly allowance.
+// Stored plan name of a Pay-as-you-go account (see entitlement-limits.mjs).
+export const PAYG_PLAN = 'Pay as you go';
 export const FREE_ENTITLEMENT = Object.freeze({ plan: 'Free', apiRequestLimit: 50, subscription_status: 'inactive' });
 export function accountBlocked(account) {
   return !account || account.disabled === true || account.deleted === true || account.deletedAt != null
@@ -97,6 +100,13 @@ export function evaluateEntitlement(account, now = new Date(), requestLimits = D
   const expiresAt = Number.isFinite(end) ? new Date(end).toISOString() : null;
   const start = dateMillis(account.subscriptionStartedAt ?? account.lastSubscribedAt);
   const startedAt = Number.isFinite(start) ? new Date(start).toISOString() : null;
+  if (kind === 'payg') {
+    // Prepaid credit never expires. An empty balance keeps the plan (and its key);
+    // the catalog refuses requests with 402 until the next top-up.
+    if (account.subscription_status !== 'active') return upgradeRequired(trialState(account, now));
+    return { plan: PAYG_PLAN, level: 2, limit: null, status: 'active', activePro: true, activePayg: true,
+      activeTrial: false, expired: false, expiresAt: null, startedAt, normalization: null };
+  }
   if (kind === 'pro' || kind === 'pro_max') {
     // Missing/malformed dates never confer paid access or invent a renewal base.
     if (kind === 'pro_max' && account.apiRequestLimit !== null) unavailable();

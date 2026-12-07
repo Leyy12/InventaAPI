@@ -57,10 +57,14 @@ export function createCustomerNotifier({ sendEmail, now = () => new Date(), log 
 const day = iso => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' });
 const time = iso => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
 
+const peso = centavos => `₱${(Number(centavos) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const messages = {
   paymentReceived: (plan, expiresAt) => ({ type: 'subscription_active',
     title: `Your ${plan} plan is active`,
     body: `Thank you for subscribing! Your payment was received and your ${plan} plan is now active until ${day(expiresAt)}.` }),
+  topUpReceived: (credit, balance) => ({ type: 'balance_topped_up',
+    title: 'Top-up received',
+    body: `Thank you! ${peso(credit)} was added to your Pay-as-you-go balance. Your balance is now ${peso(balance)} (₱50 per 1,000 products).` }),
   planExpiring: (plan, expiresAt) => ({ type: 'subscription_expiring',
     title: `Your ${plan} plan ends soon`,
     body: `Your ${plan} plan ends on ${day(expiresAt)}. Renew from Plan & Billing to keep your API keys working without interruption.` }),

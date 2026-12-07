@@ -283,7 +283,7 @@ export function createAllowanceWarnings({ getDb, notifier, log = console }) {
   const sent = new Set();
   return async function checkAllowance(userId, usage, now = new Date()) {
     try {
-      if (!userId || !notifier || !usage || usage.unlimited || !Number.isFinite(usage.limit) || usage.limit <= 0 || !Number.isFinite(usage.used)) return null;
+      if (!userId || !notifier || !usage || usage.unlimited || usage.period === 'payg' || !Number.isFinite(usage.limit) || usage.limit <= 0 || !Number.isFinite(usage.used)) return null;
       const ratio = usage.used / usage.limit;
       const level = ratio >= 1 ? 100 : ratio >= 0.8 ? 80 : null;
       if (!level) return null;
@@ -307,4 +307,31 @@ export async function getAllowanceWarnings() {
   const [{ getDataStore }, { createCustomerNotifier }] = await Promise.all([import('../database/data-store.js'), import('./customer-notify.js')]);
   sharedWarnings = createAllowanceWarnings({ getDb: () => getDataStore(), notifier: createCustomerNotifier() });
   return sharedWarnings;
+}
+
+// ── Pay-as-you-go balance warnings ──────────────────────────────────────────
+// Email + bell when the balance falls to 20% of the last top-up and when it runs
+// out; once per level per top-up (the id holds the top-up count).
+export function createBalanceWarnings({ getDb, notifier, messageFor, log = console }) {
+  return async function checkBalance(userId, level, usage, topUps = 0) {
+    try {
+      if (!userId || !notifier || ![0, 20].includes(level) || !usage) return null;
+      const id = `payg${level}_${userId}_${topUps}`.replace(/[^A-Za-z0-9_-]/gu, '-');
+      const email = (await getDb().collection('users').doc(userId).get()).data()?.email || null;
+      return await notifier.notify(getDb(), { id, userId, email, type: 'balance_warning',
+        ...messageFor(level, usage.balanceCentavos), meta: { level, topUps } });
+    } catch (error) {
+      log.warn?.(`[Usage] Balance warning not sent: ${error.message}`);
+      return null;
+    }
+  };
+}
+
+let sharedBalanceWarnings;
+export async function getBalanceWarnings() {
+  if (sharedBalanceWarnings) return sharedBalanceWarnings;
+  const [{ getDataStore }, { createCustomerNotifier }, { balanceMessage }] = await Promise.all([
+    import('../database/data-store.js'), import('./customer-notify.js'), import('./payg-credits.js')]);
+  sharedBalanceWarnings = createBalanceWarnings({ getDb: () => getDataStore(), notifier: createCustomerNotifier(), messageFor: balanceMessage });
+  return sharedBalanceWarnings;
 }

@@ -38,8 +38,9 @@ export function effectiveRequestAllowance(contracts, plan, limits = DEFAULT_REQU
 export function newRequestContract(limit) { return { version: 1, period: 'utc_daily', limit }; }
 export function validOrderRequestAllowance(order) {
   const terms = order.requestAllowance;
+  // Pay-as-you-go top-ups carry no daily request limit (limit: null).
   return terms === undefined || terms && typeof terms === 'object' && terms.planId === (order.planId ?? 'pro')
-    && terms.period === 'utc_daily' && validPlanRequestLimit(terms.planId, terms.limit)
+    && terms.period === 'utc_daily' && (validPlanRequestLimit(terms.planId, terms.limit) || terms.planId === 'payg' && terms.limit === null)
     && typeof terms.policyVersion === 'string' && terms.policyVersion.startsWith('requests-v1:') && terms.policyVersion.length <= 100;
 }
 export function purchaseRequestContracts(account, contracts, plan, promisedLimit) {

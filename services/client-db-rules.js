@@ -6,7 +6,7 @@
 // Data passed in is plain JS with timestamps as Date or Timestamp-like values.
 
 const SEGMENTS = ['Grocery', 'Pharmacy', 'Hardware'];
-const PRO_PLANS = ['Pro', 'pro', 'Professional', 'professional', 'Pro Max', 'Enterprise', 'enterprise', 'Unlimited', 'unlimited'];
+const PRO_PLANS = ['Pro', 'pro', 'Professional', 'professional', 'Pro Max', 'Pay as you go', 'Enterprise', 'enterprise', 'Unlimited', 'unlimited'];
 
 const USER_CREATE_FORBIDDEN = ['subscriptionExpiresAt', 'lastSubscribedAt',
     'subscriptionStartedAt', 'paymentReference', 'accountState', 'disabled', 'deleted', 'deletedAt',

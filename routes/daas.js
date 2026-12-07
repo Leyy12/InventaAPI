@@ -9,7 +9,8 @@ import { normalizeSegment, normalizeStoreType, STORE_TYPES } from '../services/p
 import { chargeMonthlyProducts } from '../services/paid-monthly-quota.js';
 import { identifyConsumer, recordConsumer, consumerBlockedError, CONSUMER_COLLECTION } from '../services/api-consumers.js';
 import { getSecurityAlerts } from '../services/security-alerts.js';
-import { usageMeter, setRateLimitHeaders, getAllowanceWarnings } from '../services/usage-metrics.js';
+import { usageMeter, setRateLimitHeaders, getAllowanceWarnings, getBalanceWarnings } from '../services/usage-metrics.js';
+import { paygRefusal } from '../services/payg-credits.js';
 import { sendSecurityError, ApiSecurityError } from '../services/api-key-security.js';
 import { REPEAT_GUARD_WINDOW_MS } from '../functions/system-limits.mjs';
 
@@ -295,11 +296,19 @@ router.get('/catalog', repeatGuard, authenticateApiKey, validateCatalogQuery, en
             quota = charged.usage;
             // The charge is now known: report the allowance after this response.
             setRateLimitHeaders(res, quota);
-            if (quota && Number.isFinite(quota.limit) && quota.used >= quota.limit * 0.8) {
+            if (quota && quota.period !== 'payg' && Number.isFinite(quota.limit) && quota.used >= quota.limit * 0.8) {
                 void getAllowanceWarnings().then(check => check(req.apiKeyData.userId, quota)).catch(() => {});
+            }
+            // Pay as you go: email at 20% of the last top-up and when the balance runs out.
+            if (Number.isInteger(charged.balanceWarning)) {
+                void getBalanceWarnings().then(check => check(req.apiKeyData.userId, charged.balanceWarning, quota, charged.topUps)).catch(() => {});
             }
             segmentUsage = charged.segments;
             countedVariants = charged.granted;
+            if (charged.granted === 0 && charged.repeated === 0 && quota?.period === 'payg') {
+                const refusal = paygRefusal(quota);
+                return res.status(refusal.status).json({ success: false, code: refusal.code, error: refusal.code, message: refusal.message, quota });
+            }
             if (charged.granted === 0 && charged.repeated === 0) {
                 return res.status(429).json({
                     success: false, error: 'Rate Limit Exceeded',
