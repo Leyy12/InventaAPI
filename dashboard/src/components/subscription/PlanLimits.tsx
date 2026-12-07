@@ -13,7 +13,6 @@ export function planLimitRows() {
   const p = LIMITS.plans;
   return [
     { label: "Length", values: [`${p.free_trial.days} days`, "Monthly", "Monthly", "No expiry (prepaid)"] },
-    { label: "API keys", values: PLAN_IDS.map(id => String(p[id].apiKeys)) },
     { label: "Products on the key", values: PLAN_IDS.map(id => `Up to ${fmt(p[id].maxProducts)}`) },
     { label: "Products delivered per month", values: ["No allowance used", `${fmt(p.pro.monthlyProducts)}`, `${fmt(p.pro_max.monthlyProducts)} (shared by ${p.pro_max.segments} segments)`,
       `As many as your balance pays for (${peso(p.payg.pricePerThousandCentavos)} per 1,000)`] },
@@ -25,6 +24,7 @@ export function everyPlanLimits() {
   const daas = LIMITS.rateLimits.find(r => r.id === "daas_ip")!;
   const app = LIMITS.rateLimits.find(r => r.id === "app_ip")!;
   return [
+    "One API key per account.",
     `Product API: ${fmt(daas.max)} requests per ${per(daas.windowSeconds)} per IP address.`,
     `Dashboard: ${fmt(app.max)} requests per ${per(app.windowSeconds)} per IP address.`,
     `The same request repeated within ${LIMITS.requests.repeatWindowSeconds} seconds reuses the first answer and is not counted again.`,
