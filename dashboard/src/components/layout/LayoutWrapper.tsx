@@ -29,7 +29,7 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
     const targetDestination = customerLogoutDestination(destination);
     if (targetDestination === 'admin-app') {
       const target = adminLoginDestination(process.env.NEXT_PUBLIC_ADMIN_APP_ORIGIN, window.location.hostname);
-      if (target && new URL(target).origin !== window.location.origin) window.location.replace(target);
+      if (target && target !== `${window.location.origin}${window.location.pathname}`) window.location.replace(target);
     } else if (targetDestination && targetDestination !== pathname) router.replace(targetDestination);
   }, [destination, router, pathname, logoutBusy]);
 

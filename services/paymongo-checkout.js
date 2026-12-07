@@ -52,7 +52,12 @@ export async function createPaymongoCheckout({ request, config, order }) {
     // Exact serialized request was persisted before the first provider call.
     body: order.providerRequestBody,
   });
-  requirePayment(response.ok, 'PROVIDER_UNCERTAIN', 'Checkout could not be confirmed. Contact support before retrying.', 502);
+  if (!response.ok) {
+    // PayMongo's status (never the key or the body) goes into the support log.
+    const error = new PaymentError(502, 'PROVIDER_UNCERTAIN', 'Checkout could not be confirmed. Contact support before retrying.');
+    error.providerStatus = response.status;
+    throw error;
+  }
   const session = (await response.json())?.data;
   const attrs = session?.attributes;
   requirePayment(session?.type === 'checkout_session' && providerId(session.id, 'cs')

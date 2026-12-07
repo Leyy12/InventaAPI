@@ -199,6 +199,9 @@ export function createPaymentHandlers({ getDb, verifyIdToken, getConfig, createS
           reason: safeReasons.includes(error.code) ? error.code : 'CHECKOUT_PROVIDER_OR_COMMIT_UNAVAILABLE',
           ...(Number.isInteger(error.providerStatus) ? { providerStatus: error.providerStatus } : {}),
           ...(/^[a-z_]{1,60}$/u.test(error.providerCode || '') ? { providerCode: error.providerCode } : {}) });
+        // PayMongo refusing the site's own key is a payment-setup problem, not the customer's checkout.
+        requirePayment(![401, 403].includes(error.providerStatus), 'PAYMENT_PROVIDER_AUTH',
+          'Payments are temporarily unavailable. Please try again later.', 503);
         requirePayment(false, 'CHECKOUT_REVIEW', 'Existing checkout must be safely closed or reconciled before replacement.', 503);
       }
     }
@@ -238,7 +241,8 @@ export function createPaymentHandlers({ getDb, verifyIdToken, getConfig, createS
           });
         } catch { report({ code: 'ORPHAN_RECORD_UNAVAILABLE', orderId: activeOrderId }); }
         report({ code: session ? 'ORPHAN_BINDING_FAILED' : 'PROVIDER_RESULT_UNCERTAIN', orderId: activeOrderId,
-          ...(session ? { sessionId: session.sessionId } : {}) });
+          ...(session ? { sessionId: session.sessionId } : {}),
+          ...(Number.isInteger(error.providerStatus) ? { providerStatus: error.providerStatus } : {}) });
         requirePayment(false, 'CHECKOUT_UNCONFIRMED', 'Checkout is not confirmed. Retry shortly to recover the same attempt; contact support if it remains unavailable.', 503);
       }
     }
