@@ -310,3 +310,79 @@ test('the balance endpoint: balance, month, estimate, cap; the cap can be set an
   const unsigned = await invoke(handlers.get, { token: null });
   assert.equal(unsigned.statusCode, 401);
 });
+
+// An unpaid checkout for another plan (here a Pro checkout left open) is closed at
+// PayMongo and replaced, instead of blocking the top-up with "requires support review".
+test('an abandoned unpaid Pro checkout is closed and replaced by the top-up', async () => {
+  const env = shop();
+  const started = await invoke(env.payment.checkout, { body: { plan: 'pro' } });
+  assert.equal(started.statusCode, 200, JSON.stringify(started.body));
+  assert.equal(env.db.read(`payment_orders/${ORDER}`).state, 'pending');
+
+  const expired = [], created = [];
+  const next = createPaymentHandlers({ getDb: () => env.db, verifyIdToken: async () => ({ uid: 'owner' }), getConfig: () => config,
+    clock: () => NOW, newOrderId: () => 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    expireSession: async ({ order }) => { expired.push(order.planId ?? 'pro'); return { sessionId: order.sessionId, status: 'expired', unpaid: true }; },
+    createSession: async ({ order }) => { created.push(order.intent ?? order.planId);
+      return { sessionId: 'cs_dddd', paymentIntentId: 'pi_dddd', checkoutUrl: 'https://checkout.paymongo.com/topup' }; } });
+  const topUp = await invoke(next.checkout, { body: { plan: 'payg_100' } });
+  assert.equal(topUp.statusCode, 200, JSON.stringify(topUp.body));
+  assert.equal(topUp.body.amount, 10000);
+  assert.deepEqual(expired, ['pro'], 'the old Pro checkout was closed at PayMongo first');
+  assert.deepEqual(created, ['payg_100']);
+  assert.equal(env.db.read(`payment_orders/${ORDER}`).state, 'superseded');
+  assert.equal(env.db.read('payment_checkout_locks/owner').orderId, 'dddddddd-dddd-4ddd-8ddd-dddddddddddd');
+  // Paying the new checkout credits the balance.
+  assert.deepEqual(await fulfillPayment(env.db, { mode: 'test', eventId: 'evt_dddd', sessionId: 'cs_dddd', paymentIntentId: 'pi_dddd',
+    paymentId: 'pay_dddd', amount: 10000, currency: 'PHP' }, NOW), { duplicate: false, topUp: true });
+  assert.equal(env.db.read('account_credits/owner').balance, 10000);
+});
+
+test('a checkout that PayMongo cannot confirm as closed and unpaid is never replaced', async () => {
+  const env = shop();
+  await invoke(env.payment.checkout, { body: { plan: 'pro' } });
+  const next = createPaymentHandlers({ getDb: () => env.db, verifyIdToken: async () => ({ uid: 'owner' }), getConfig: () => config,
+    clock: () => NOW, newOrderId: () => 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    expireSession: async ({ order }) => ({ sessionId: order.sessionId, status: 'paid', unpaid: false }),
+    createSession: async () => { throw new Error('must not create'); } });
+  const topUp = await invoke(next.checkout, { body: { plan: 'payg_100' } });
+  assert.ok(topUp.statusCode >= 400);
+  assert.equal(topUp.body.code, 'CHECKOUT_REVIEW');
+  assert.notEqual(env.db.read(`payment_orders/${ORDER}`).state, 'superseded');
+});
+
+// Checkouts left open under old prices (Pro at ₱1,499, the ₱5 live test price) no
+// longer match the catalog. They used to block every new purchase with "requires
+// support review"; now PayMongo confirms them closed and unpaid, then they are replaced.
+test('an old-price unpaid checkout no longer blocks a top-up or a Pro purchase', async () => {
+  const OLD = 'dc667eb6-4198-45a5-87a9-7259ea1956c4';
+  const old = { id: OLD, mode: 'test', plan: 'Pro', planId: 'pro', state: 'pending', amount: 149900, currency: 'PHP', userId: 'owner',
+    durationDays: 30, apiRequestLimit: 5000,
+    sessionId: 'cs_old', paymentIntentId: 'pi_old', createdAt: '2026-10-13T06:14:52.406Z',
+    providerRequestBody: JSON.stringify({ data: { attributes: { payment_method_types: ['qrph'] } } }) };
+  for (const plan of ['payg_100', 'pro']) {
+    const env = shop(free, { [`payment_orders/${OLD}`]: old, 'payment_checkout_locks/owner': { orderId: OLD, sessionId: 'cs_old', mode: 'test' },
+      'payment_sessions/test_cs_old': { mode: 'test', userId: 'owner', orderId: OLD, sessionId: 'cs_old' } });
+    const expired = [];
+    const next = createPaymentHandlers({ getDb: () => env.db, verifyIdToken: async () => ({ uid: 'owner' }), getConfig: () => config,
+      clock: () => NOW, newOrderId: () => 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      expireSession: async ({ order }) => { expired.push(order.id); return { sessionId: order.sessionId, status: 'expired', unpaid: true }; },
+      createSession: async () => ({ sessionId: 'cs_dddd', paymentIntentId: 'pi_dddd', checkoutUrl: 'https://checkout.paymongo.com/new' }) });
+    const result = await invoke(next.checkout, { body: { plan } });
+    assert.equal(result.statusCode, 200, `${plan}: ${JSON.stringify(result.body)}`);
+    assert.deepEqual(expired, [OLD], plan);
+    assert.equal(env.db.read(`payment_orders/${OLD}`).state, 'superseded');
+  }
+  // Unknown terms still need support review, before PayMongo is contacted.
+  for (const patch of [{ amount: 1 }, { durationDays: 31 }, { apiRequestLimit: 1 }, { currency: 'USD' }]) {
+    const env = shop(free, { [`payment_orders/${OLD}`]: { ...old, ...patch }, 'payment_checkout_locks/owner': { orderId: OLD },
+      'payment_sessions/test_cs_old': { mode: 'test', userId: 'owner', orderId: OLD, sessionId: 'cs_old' } });
+    const refused = await invoke(env.payment.checkout, { body: { plan: 'payg_100' } });
+    assert.equal(refused.body.code, 'CHECKOUT_REVIEW', JSON.stringify(patch));
+  }
+  // A paid one is never replaced.
+  const env = shop(free, { [`payment_orders/${OLD}`]: { ...old, paymentId: 'pay_old' }, 'payment_checkout_locks/owner': { orderId: OLD },
+    'payment_sessions/test_cs_old': { mode: 'test', userId: 'owner', orderId: OLD, sessionId: 'cs_old' } });
+  const refused = await invoke(env.payment.checkout, { body: { plan: 'payg_100' } });
+  assert.equal(refused.body.code, 'CHECKOUT_REVIEW');
+});

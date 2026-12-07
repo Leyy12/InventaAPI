@@ -880,7 +880,15 @@ test('replacement: new provider failure retains exact new request/idempotency an
   assert.equal(env.counts().expirePosts, 1); assert.equal(env.db.read(orderPath).state, 'superseded');
 });
 
-for (const patch of [{ mode: 'live' }, { ...PRO_MAX_PURCHASE }, { amount: 1 }, { currency: 'USD' }, { durationDays: 31 }, { apiRequestLimit: 1 }]) {
+// An unpaid checkout for another plan is closed at PayMongo and replaced (it used to
+// block every new purchase); one for this plan only under the current terms.
+test('replacement: an unpaid checkout for another plan is closed, then replaced', async () => {
+  const env = await replacementFixture(); env.db.seed(orderPath, { ...env.db.read(orderPath), ...PRO_MAX_PURCHASE });
+  assert.equal((await invoke(env.checkout)).statusCode, 200);
+  assert.equal(env.counts().expirePosts, 1); assert.equal(env.db.read(orderPath).state, 'superseded');
+});
+
+for (const patch of [{ mode: 'live' }, { amount: 1 }, { currency: 'USD' }, { durationDays: 31 }, { apiRequestLimit: 1 }]) {
   test(`replacement: incompatible mode/plan/canonical terms fail closed ${JSON.stringify(patch)}`, async () => {
     const env = await replacementFixture(); env.db.seed(orderPath, { ...env.db.read(orderPath), ...patch });
     const before = env.db.dump(); assert.equal((await invoke(env.checkout)).statusCode, 409);

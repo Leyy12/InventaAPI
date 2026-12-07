@@ -5,7 +5,7 @@ import { DEFAULT_REQUEST_LIMITS, requestLimitPolicy, requestPolicyVersion, purch
 import { resolveRequestContracts, preserveRequestContracts } from '../functions/request-contract-evidence.mjs';
 import { requirePaymentRuntime } from './payment-isolation.js';
 import { legacySavedRequestAllowance } from './legacy-payment-offer.js';
-import { purchaseForIntent, isTopUp, settlementForPurchase, authenticatedPayment, refFor, modeKey, matchesPurchase, orderIdValid,
+import { purchaseForIntent, isTopUp, settlementForPurchase, authenticatedPayment, refFor, modeKey, matchesPurchase, retirableUnpaidCheckout, orderIdValid,
   requirePayment, requireCustomer, requirePurchasable } from './payment-contract.js';
 
 // Provider retention is 24h. Stop at 23h to leave a clock/network safety margin.
@@ -84,13 +84,18 @@ export function createPaymentHandlers({ getDb, verifyIdToken, getConfig, createS
       if (lock) {
         requirePayment(orderIdValid(lock.orderId), 'CHECKOUT_REVIEW', 'Existing checkout requires support review.');
         const previous = (await tx.get(refFor(db, 'orders', lock.orderId))).data();
-        // Completed orders are immutable history. Validate their owner, mode and
-        // canonical terms, but require current mode/plan equality only for recovery.
-        requirePayment(previous?.id === lock.orderId && previous.userId === uid && ['test', 'live'].includes(previous.mode) && matchesPurchase(previous)
-          && (previous.state === 'processed' || previous.mode === config.mode
-            && (previous.planId ?? 'pro') === purchase.planId),
+        // The open checkout is for this same purchase (recover it) or for another one.
+        // Recover the open checkout only when it is for this same purchase under current
+        // terms. Completed orders are immutable history: validate owner, mode and terms.
+        // An unpaid checkout for another plan or pack, or under old prices (e.g. a Pro
+        // checkout left open in October), is closed at PayMongo and replaced below.
+        const samePurchase = matchesPurchase(previous) && previous.intent === purchase.intent
+          && (previous.planId ?? 'pro') === purchase.planId;
+        const replaceable = ['pending', 'expiring'].includes(previous?.state) && retirableUnpaidCheckout(previous);
+        requirePayment(previous?.id === lock.orderId && previous.userId === uid && ['test', 'live'].includes(previous.mode)
+          && (previous.state === 'processed' && matchesPurchase(previous) || previous.mode === config.mode && (samePurchase || replaceable)),
           'CHECKOUT_REVIEW', 'Existing checkout requires support review.');
-        if (previous.state !== 'processed') requirePayment((previous.requestAllowance === undefined
+        if (previous.state !== 'processed' && samePurchase) requirePayment((previous.requestAllowance === undefined
           ? legacySavedRequestAllowance(previous) : previous.requestAllowance).limit === acceptedRequestAllowance.limit,
           'PENDING_ORDER_TERMS', 'Your existing checkout retains its original request terms. Complete or resolve that checkout before starting a new purchase.', 409);
         if (previous.state === 'pending') {
@@ -103,7 +108,7 @@ export function createPaymentHandlers({ getDb, verifyIdToken, getConfig, createS
           const methods = savedPaymentMethods(previous);
           requirePayment(Array.isArray(methods) && methods.length > 0 && new Set(methods).size === methods.length
             && methods.every(method => ['gcash', 'qrph'].includes(method)), 'CHECKOUT_REVIEW');
-          if (previous.amount === settlement.amount && previous.billingProfile === settlement.billingProfile
+          if (samePurchase && previous.amount === settlement.amount && previous.billingProfile === settlement.billingProfile
             && previous.listAmount === settlement.listAmount && samePaymentMethods(methods, desiredMethods) && previous.providerStatus !== 'expired'
             && binding.providerStatus !== 'expired' && binding.state !== 'expired') return { order: previous, existing: true };
           requirePayment(!previous.paymentId && typeof expireSession === 'function', 'CHECKOUT_REVIEW');
@@ -165,8 +170,7 @@ export function createPaymentHandlers({ getDb, verifyIdToken, getConfig, createS
           const next = await tx.get(nextRef);
           requireCustomer(account, uid); requirePurchasable(account, now, purchase);
           requirePayment(saved?.state === 'expiring' && saved.attemptId === attemptId && !saved.paymentId
-            && saved.id === old.id && saved.userId === uid && saved.mode === config.mode && matchesPurchase(saved)
-            && (saved.planId ?? 'pro') === purchase.planId
+            && saved.id === old.id && saved.userId === uid && saved.mode === config.mode && retirableUnpaidCheckout(saved)
             && saved.sessionId === old.sessionId && saved.replacementOrderId === old.replacementOrderId
             && lock?.orderId === old.id && (lock.sessionId === undefined || lock.sessionId === old.sessionId)
             && (lock.mode === undefined || lock.mode === old.mode)
