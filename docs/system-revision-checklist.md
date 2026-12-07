@@ -82,7 +82,7 @@ Details: [docs/limits.md](limits.md).
 ## C. Reliability and accuracy
 
 ### 5. Load testing: full coverage and recorded results (items 6, 15, 20)
-Current state: smoke and load tests were run. The deployed 20-user test from the laptop failed (p95 2.75 s, p99 8.72 s, 90.92% checks passed). The Grafana Cloud run passed. The stress, spike and rate-limit scripts exist but have no recorded results.
+Current state: smoke and load tests were run. The deployed 20-user test from the laptop failed (p95 2.75 s, p99 8.72 s, 90.92% checks passed). The Grafana Cloud run passed. The scripts, the local test stack and the database timeouts are ready (December 2026); running the tests and recording the results was skipped for now at the owner's request.
 
 - [ ] Run every k6 script in `tests/load/` against local and deployed, and save the results:
   - [ ] Smoke (`smoke.js`)
@@ -91,14 +91,18 @@ Current state: smoke and load tests were run. The deployed 20-user test from the
   - [ ] Spike (`spike.js`), sudden jump such as 5 → 100 users
   - [ ] Rate limit (`rate-limit.js`), confirm 429s appear at the limit and not before
   - [ ] DaaS catalog (`daas-catalog.js`), the main data endpoint
-  - [ ] Add a soak/endurance test (moderate load for 30–60 minutes) to find memory leaks and slowdowns
+  - [x] Add a soak/endurance test (moderate load for 30–60 minutes) to find memory leaks and slowdowns: `k6 run -e STAGES=soak tests/load/endpoints.js` (30 users, 30 min, `SOAK_MINUTES`); `tests/load/local/run-all.sh` samples server memory. Not run yet
 - [ ] Cover all major endpoints: auth, products, catalog, API keys, reports, checkout and webhook (sandbox)
-- [ ] Record for each run: VUs, duration, total requests, requests/sec, avg/median/p90/p95/p99, error rate, checks passed
+  - [x] `tests/load/endpoints.js`: sign-in check, products, catalog, API keys, usage, notifications, reports, admin and the payment webhook, one account and key per virtual user
+  - [ ] Checkout: left out for now, because each call creates a PayMongo checkout session (even in test mode)
+- [x] Record for each run: VUs, duration, total requests, requests/sec, avg/median/p90/p95/p99, error rate, checks passed (every script saves them, also per endpoint, as text and JSON through `tests/load/summary.js`)
 - [ ] Failure concerns:
   - [ ] Find out why the deployed laptop run failed (network vs. cold start vs. database)
   - [ ] Reduce cold starts (keep-warm cron, smaller bundle, region next to Supabase)
+    - [x] Region next to Supabase: the API runs in Vercel `sin1` (Singapore), the same region as the Supabase project (`ap-southeast-1`)
+    - [ ] Keep-warm cron and a smaller bundle
   - [ ] Add caching or indexes for slow queries
-  - [ ] Write down what happens on failure: timeouts, retries, error messages, no partial writes
+  - [x] Write down what happens on failure: timeouts, retries, error messages, no partial writes ([failure-behaviour.md](failure-behaviour.md)); the database now has connection, statement and query time limits
   - [ ] Re-run the failed test after the fixes and record before vs. after
 - [ ] Export Grafana dashboards and k6 summaries (JSON/HTML) as evidence
 - [ ] Update `docs/TEST-RESULTS.txt` with every result, passed or failed

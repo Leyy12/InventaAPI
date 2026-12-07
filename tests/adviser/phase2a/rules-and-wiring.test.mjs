@@ -15,7 +15,8 @@ test('static wiring: all management routes use tested authenticated handlers', (
     ['get', '/consumers', 'consumers'], ['patch', '/consumers/:consumerId', 'blockConsumer'],
   ]) {
     // An allowFields(...) body check may sit before the handler (unknown fields → 400).
-    assert.match(routes, new RegExp(`router\\.${verb}\\('${path}', (?:allowFields\\(\\[[^\\]]*\\]\\), )?handlers\\.${handler}\\)`, 'u'));
+    // Creating, replacing and revoking also ask for a recent authenticator code (recentMfa).
+    assert.match(routes, new RegExp(`router\\.${verb}\\('${path}', (?:allowFields\\(\\[[^\\]]*\\]\\), )?(?:recentMfa, )?handlers\\.${handler}\\)`, 'u'));
   }
   // The app routes must be registered before the generic '/:id' routes.
   assert.ok(routes.indexOf("router.get('/consumers'") < routes.indexOf("router.get('/:id'"));

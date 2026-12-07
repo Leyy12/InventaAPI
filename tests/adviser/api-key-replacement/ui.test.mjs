@@ -53,7 +53,7 @@ test('Revoke confirmation and endpoint remain unchanged while Products retains k
 
 test('server replacement is transactional, owner-bound, hash-only, and does not write generation/quota state', () => {
   const replacement = backend.slice(backend.indexOf('    replace: authenticated('), backend.indexOf('    rename: authenticated('));
-  assert.match(routes, /router\.post\('\/:id\/replace', (?:allowFields\(\[\]\), )?handlers\.replace\)/);
+  assert.match(routes, /router\.post\('\/:id\/replace', (?:allowFields\(\[\]\), )?(?:recentMfa, )?handlers\.replace\)/);
   assert.match(replacement, /assertOwner\(await tx\.get\(oldRef\), actor\.uid\)/);
   assert.match(replacement, /assertActiveKey\(oldKey/);
   assert.match(replacement, /tx\.update\(oldRef, \{ status: 'revoked'/);

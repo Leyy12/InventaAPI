@@ -85,12 +85,15 @@ export default function SubscriptionModal({
 
     try {
       // Two-factor accounts may be asked for their authenticator code again first.
-      const response = await withRecentMfa(async () => fetch(`${API_BASE}/api/v1/checkout/create-gcash`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${await user.getIdToken()}` },
-        body: JSON.stringify({ plan: selectedPlan, requestPolicyVersion }),
-        cache: "no-store",
-      }));
+      const response = await withRecentMfa(async () => {
+        const token = await user.getIdToken();
+        return fetch(`${API_BASE}/api/v1/checkout/create-gcash`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ plan: selectedPlan, requestPolicyVersion }),
+          cache: "no-store",
+        });
+      });
 
       const data = await response.json();
 

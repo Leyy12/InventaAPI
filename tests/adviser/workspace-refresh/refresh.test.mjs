@@ -36,7 +36,7 @@ function customer() {
     '@/lib/product-image-url': { productImageSource: () => '', showProductImageFallback: stub },
     '@/lib/supabase/auth-context': { useAuth: () => state },
     '@/lib/products-service': { getBasePrice: () => 1, getBaseSize: () => 'each', hasNearExpiry: () => false },
-    '@/lib/linked-product-selection': linked, '@/lib/product-filters': productFilters, '@/lib/api-keys': { apiKeyRequest: () => { throw Error('unexpected key read'); } }, '@/components/products/PaidKeyResultModal': () => null, '@/components/shared/AppDialog': { appConfirm: async () => true, appAlert: async () => {} },
+    '@/lib/linked-product-selection': linked, '@/lib/product-filters': productFilters, '@/lib/api-keys': { apiKeyRequest: () => { throw Error('unexpected key read'); } }, '@/lib/supabase-auth': { withRecentMfa: send => send() }, '@/components/products/PaidKeyResultModal': () => null, '@/components/shared/AppDialog': { appConfirm: async () => true, appAlert: async () => {} },
     '@/lib/segment-catalog': { ...catalog, createCatalogRefresh: options => catalog.createCatalogRefresh({ ...options, schedule: c.schedule, cancel: c.cancel }) },
   }, { ...b, fetch: async url => {
     calls.push(url);
@@ -283,6 +283,7 @@ test('Admin catalog search/segment/status remain stable with one Firestore load 
     '@/lib/product-image-url': { normalizeProductImageUrl: value => value, productImageSource: () => '', showProductImageFallback: stub },
     '@/components/shared/AppDialog': { default: () => null, appConfirm: async () => true, appAlert: async () => {} }, '@/lib/catalog-csv': { catalogCsv: stub }, '@/components/products/ProductImageField': { default: stub },
     '@/components/products/VariantPhotoCell': { default: stub, clearVariantPhoto: stub, pickVariantPhoto: stub, withUploadedVariantPhotos: async value => value },
+    '@/components/products/StoresEditor': { StoresEditor: stub, toStoreRows: () => [], storesPayload: () => ({ stores: [], error: '' }), STORE_TYPES: [], MAX_STORES: 50 },
     '@/components/admin/MergeDuplicatesModal': { default: stub }, '@/components/admin/ManualMergeModal': { default: stub },
     '@/lib/product-media-client': { uploadProductImage: stub },
     '@/lib/data/data-client': { collection: (_db, name) => name, getDocs: async () => { reads++; return { docs: [

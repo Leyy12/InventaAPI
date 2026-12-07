@@ -214,7 +214,7 @@ test('removed Security Center redirects server-side without duplicate inventory 
   assert.doesNotMatch(source('admin-panel/src/app/security/page.tsx'), /use client|useEffect|useAdminKeyInventory|useAccountEntitlements|firebase|fetch|<table/);
 });
 
-test('sidebar retains all six Admin destinations in order, with Inventory active and Audit Logs accessible', () => {
+test('sidebar retains all seven Admin destinations in order, with Inventory active and Audit Logs accessible', () => {
   const h = hooks();
   const Link = () => null;
   const Sidebar = load('admin-panel/src/components/layout/AdminSidebar.tsx', 'AdminSidebar', h, {
@@ -228,7 +228,7 @@ test('sidebar retains all six Admin destinations in order, with Inventory active
   const links = nodes(h.output, n => n.type === Link);
   assert.deepEqual(links.map(n => [n.props.children.at(-1), n.props.href]), [
     ['Dashboard', '/'], ['Master Product Catalog', '/products'], ['Product Submissions', '/submissions'],
-    ['API Key Inventory', '/consumers'], ['Audit Logs', '/audit'], ['System Settings', '/settings'],
+    ['API Key Inventory', '/consumers'], ['API Usage', '/usage'], ['Audit Logs', '/audit'], ['System Settings', '/settings'],
   ]);
   assert.match(links[3].props.className, /bg-slate-800\/70 text-slate-100/);
   assert.equal(links[3].props['aria-current'], 'page');
