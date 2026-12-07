@@ -119,7 +119,9 @@ Current state: smoke and load tests were run. The deployed 20-user test from the
 
 ## D. Usability
 
-### 7. Improve the SUS score (currently 68, about average)
+### 7. Improve the SUS score (currently 68, about average): not being done for now
+Skipped at the owner's request (December 2026). The list is kept for later.
+
 - [ ] Find the low-scoring SUS questions and the respondent comments
 - [ ] Fix the main pain points, for example:
   - [ ] Shorter, clearer onboarding (sign up → first API key → first request)
@@ -144,7 +146,8 @@ Current state: smoke and load tests were run. The deployed 20-user test from the
 - [x] Update the product contract, CSV import (one store per row) and admin catalog forms (Stores section, "Sold at" table; merging duplicates keeps every store)
 - [x] Add a database migration with indexes on brand and store (`20261207000000_product_brand_store_indexes.sql`)
 - [x] Update the docs and playground examples
-- [ ] Release: apply the migration to the Supabase project; add store data to the catalog (admin form or CSV)
+- [x] Release: migration applied to the Supabase project (3 indexes, all valid)
+- [ ] Add store data to the catalog (admin form or CSV)
 
 ### 9. Pay-as-you-go subscription
 - [ ] Set the pricing model, for example ₱X per 1,000 requests and/or per product variant, with no monthly fee
