@@ -1,5 +1,5 @@
 import { PRO_DAILY_REQUEST_LIMIT } from '../functions/entitlement-limits.mjs';
-import { matchesPurchase, providerId, requirePayment, GLOBAL_LIVE_TEST_PROFILE } from './payment-contract.js';
+import { matchesPurchase, retirableUnpaidCheckout, providerId, requirePayment, GLOBAL_LIVE_TEST_PROFILE } from './payment-contract.js';
 
 export function samePaymentMethods(left, right) {
   return Array.isArray(left) && left.length > 0 && Array.isArray(right)
@@ -70,7 +70,7 @@ export async function createPaymongoCheckout({ request, config, order }) {
 export async function expirePaymongoCheckout({ request, config, order,
   sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
   requirePayment(providerId(order.sessionId, 'cs') && providerId(order.paymentIntentId, 'pi')
-    && order.mode === config.mode && matchesPurchase(order), 'CHECKOUT_REVIEW');
+    && order.mode === config.mode && retirableUnpaidCheckout(order), 'CHECKOUT_REVIEW');
   const url = `https://api.paymongo.com/v1/checkout_sessions/${order.sessionId}`;
   const headers = { Authorization: `Basic ${Buffer.from(`${config.secretKey}:`).toString('base64')}`,
     Accept: 'application/json' };

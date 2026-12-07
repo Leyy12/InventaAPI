@@ -72,6 +72,26 @@ export const matchesPurchase = order => {
         && order.planId === purchase.planId && order.listAmount === purchase.amount && order.amount === GLOBAL_LIVE_TEST_AMOUNT);
 };
 
+// Price lists customers could check out under before (Pro at ₱1,499 and at ₱500;
+// Pro Max at ₱1,300; all 30 days), with the request limits those orders saved.
+const PAST_OFFERS = Object.freeze([
+  { planId: 'pro', plan: 'Pro', listAmounts: [149900, 50000], apiRequestLimits: [500, 5000] },
+  { planId: 'pro_max', plan: 'Pro Max', listAmounts: [130000], apiRequestLimits: [null] },
+]);
+const pastOffer = order => PAST_OFFERS.some(offer => (order.planId ?? (order.plan === 'Pro' ? 'pro' : null)) === offer.planId
+  && order.plan === offer.plan && order.currency === 'PHP' && order.durationDays === 30
+  && offer.apiRequestLimits.includes(order.apiRequestLimit ?? null)
+  && (order.billingProfile === undefined && order.listAmount === undefined && offer.listAmounts.includes(order.amount)
+    || order.billingProfile === GLOBAL_LIVE_TEST_PROFILE && order.mode === 'live' && order.amount === GLOBAL_LIVE_TEST_AMOUNT
+      && offer.listAmounts.includes(order.listAmount)));
+
+// An unpaid checkout that may be closed at PayMongo and replaced: one under current
+// terms, or one saved under a past price list exactly. Old-price checkouts can never
+// be fulfilled or reused; anything else (unknown terms) still needs support review.
+// expirePaymongoCheckout still has PayMongo confirm the session is unpaid first.
+export const retirableUnpaidCheckout = order => !!order && !order.paymentId && ['test', 'live'].includes(order.mode)
+  && (matchesPurchase(order) || pastOffer(order));
+
 export function paymentConfiguration({ mode, secretKey, webhookSecret, nodeEnv, dashboardUrl,
   globalTestBilling, globalTestAmountCentavos, dataProjectId, checkoutInitiationHold }) {
   const keyMode = /^sk_(test|live)_\S+$/u.exec(secretKey || '')?.[1];
