@@ -6,10 +6,10 @@ import { Plus, Store, Trash2 } from "lucide-react";
 // The API checks every value again (services/catalog-contract.js validateStores).
 export const STORE_TYPES = [
   { value: "supermarket", label: "Supermarket" },
-  { value: "convenience", label: "Convenience store" },
+  { value: "convenience", label: "Convenience" },
   { value: "pharmacy", label: "Pharmacy" },
-  { value: "hardware", label: "Hardware store" },
-  { value: "membership", label: "Membership / warehouse store" },
+  { value: "hardware", label: "Hardware" },
+  { value: "membership", label: "Membership / warehouse" },
 ] as const;
 export const MAX_STORES = 50;
 
@@ -46,7 +46,7 @@ export function StoresEditor({ rows, onChange, disabled = false }: { rows: Store
   const inputCls = "w-full bg-slate-800/70 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500/70 focus:ring-1 focus:ring-indigo-500/20 transition-colors";
   const labelCls = "block text-[10px] font-semibold text-slate-500 uppercase tracking-wider";
   const update = (i: number, field: keyof StoreRow, value: string) => onChange(rows.map((row, idx) => (idx === i ? { ...row, [field]: value } : row)));
-  const grid = "grid gap-2 sm:grid-cols-[1.2fr_1fr_1.2fr_150px_80px_32px] grid-cols-2";
+  const grid = "grid gap-2 sm:grid-cols-[1.2fr_1fr_1.1fr_190px_76px_32px] grid-cols-2";
 
   return (
     <div>
