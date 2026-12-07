@@ -14,6 +14,9 @@ export interface SubscriptionState {
   expired: boolean;
   canPurchasePro: boolean;
   canPurchaseProMax: boolean;
+  // Pay as you go: prepaid credit, no end date (subscriptionExpiresAt is null).
+  activePayg?: boolean;
+  canTopUp?: boolean;
   secondsRemaining: number;
   serverTime: string;
 }

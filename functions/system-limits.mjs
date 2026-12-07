@@ -6,6 +6,8 @@
 import {
   TRIAL_MAX_PRODUCTS, TRIAL_MAX_ACTIVE_KEYS, PRO_MONTHLY_PRODUCT_LIMIT, PRO_MAX_MONTHLY_PRODUCT_LIMIT,
   PRO_KEY_PRODUCT_LIMIT, PRO_MAX_KEY_PRODUCT_LIMIT, PRO_MAX_SEGMENT_KEYS,
+  PAYG_KEY_PRODUCT_LIMIT, PAYG_CENTAVOS_PER_PRODUCT, PAYG_PRICE_PER_THOUSAND_CENTAVOS, PAYG_TOP_UP_CENTAVOS,
+  PAYG_LOW_BALANCE_PERCENT, PAYG_MAX_CAP_CENTAVOS,
 } from './entitlement-limits.mjs';
 import { DEFAULT_REQUEST_LIMITS } from './request-limit-policy.mjs';
 
@@ -61,6 +63,10 @@ export const LIMITS = Object.freeze({
     pro_max: { name: 'Pro Max', apiKeys: 1, segments: PRO_MAX_SEGMENT_KEYS, maxProducts: PRO_MAX_KEY_PRODUCT_LIMIT,
       monthlyProducts: PRO_MAX_MONTHLY_PRODUCT_LIMIT,
       note: 'One allowance shared by Grocery, Pharmacy and Hardware. Resets on the 1st of each month (UTC).' },
+    payg: { name: 'Pay as you go', apiKeys: 1, segments: PRO_MAX_SEGMENT_KEYS, maxProducts: PAYG_KEY_PRODUCT_LIMIT,
+      monthlyProducts: null, centavosPerProduct: PAYG_CENTAVOS_PER_PRODUCT, pricePerThousandCentavos: PAYG_PRICE_PER_THOUSAND_CENTAVOS,
+      topUpCentavos: PAYG_TOP_UP_CENTAVOS, lowBalancePercent: PAYG_LOW_BALANCE_PERCENT, maxMonthlyCapCentavos: PAYG_MAX_CAP_CENTAVOS,
+      note: 'Prepaid, no monthly fee: ₱50 per 1,000 products (each variant counts as one, a variant an app already received this month is free). Empty balance: HTTP 402. Optional monthly spending cap: HTTP 429.' },
   },
   rateLimits: [
     { id: 'daas_ip', label: 'Product API (/daas)', max: DAAS_IP_LIMIT.max, windowSeconds: DAAS_IP_LIMIT.windowMs / 1000, per: 'IP address' },

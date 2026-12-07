@@ -1,6 +1,6 @@
-import { PRO_DAILY_REQUEST_LIMIT } from '../functions/entitlement-limits.mjs';
+import { PRO_DAILY_REQUEST_LIMIT, PAYG_TOP_UP_CENTAVOS } from '../functions/entitlement-limits.mjs';
 import { validDocumentId } from './api-key-security.js';
-import { accountBlocked, evaluateEntitlement, dateMillis, planKind } from '../functions/subscription-lifecycle.mjs';
+import { accountBlocked, evaluateEntitlement, dateMillis, planKind, PAYG_PLAN } from '../functions/subscription-lifecycle.mjs';
 import { validOrderRequestAllowance } from '../functions/request-limit-policy.mjs';
 
 // Price (centavos)/quota/duration; each paid term spans 30 UTC calendar days.
@@ -9,9 +9,16 @@ export const PRO_PURCHASE = Object.freeze({ planId: 'pro', plan: 'Pro', amount: 
   currency: 'PHP', durationDays: 30, apiRequestLimit: PRO_DAILY_REQUEST_LIMIT });
 export const PRO_MAX_PURCHASE = Object.freeze({ planId: 'pro_max', plan: 'Pro Max', amount: 130000,
   currency: 'PHP', durationDays: 30, apiRequestLimit: null });
-export const PURCHASE_CATALOG = Object.freeze({ pro: PRO_PURCHASE, pro_max: PRO_MAX_PURCHASE });
+// Pay-as-you-go top-ups (₱100, ₱500, ₱1,000): one-time credit, no duration. All
+// share planId 'payg'; `intent` (payg_100 …) names the pack and `credit` is what
+// the balance receives, in centavos.
+const paygTopUp = amount => Object.freeze({ planId: 'payg', intent: `payg_${amount / 100}`, plan: PAYG_PLAN,
+  amount, currency: 'PHP', durationDays: null, apiRequestLimit: null, credit: amount });
+export const PAYG_TOP_UPS = Object.freeze(Object.fromEntries(PAYG_TOP_UP_CENTAVOS.map(amount => [`payg_${amount / 100}`, paygTopUp(amount)])));
+export const PURCHASE_CATALOG = Object.freeze({ pro: PRO_PURCHASE, pro_max: PRO_MAX_PURCHASE, ...PAYG_TOP_UPS });
 export const purchaseForIntent = planId => typeof planId === 'string' && Object.hasOwn(PURCHASE_CATALOG, planId)
   ? PURCHASE_CATALOG[planId] : null;
+export const isTopUp = purchase => purchase?.planId === 'payg';
 export const GLOBAL_LIVE_TEST_AMOUNT = 500;
 export const GLOBAL_LIVE_TEST_PROFILE = 'global_live_test_v1';
 
@@ -53,7 +60,7 @@ export const orderIdValid = id => typeof id === 'string' && /^[a-f0-9]{8}-[a-f0-
 export const modeKey = (mode, id) => `${mode}_${id}`;
 export const refFor = (db, name, id) => db.collection(PAYMENT_COLLECTIONS[name]).doc(id);
 export const matchesPurchase = order => {
-  const purchase = purchaseForIntent(order?.planId ?? (order?.plan === 'Pro' ? 'pro' : null));
+  const purchase = purchaseForIntent(order?.planId === 'payg' ? order.intent : order?.planId ?? (order?.plan === 'Pro' ? 'pro' : null));
   // Pre-catalog Pro orders lacked planId; only those exact historical terms
   // retain their original fulfillment contract. Pro Max always requires its ID.
   return !!purchase && validOrderRequestAllowance(order) && (order.planId === purchase.planId || purchase.planId === 'pro' && order.planId === undefined)
@@ -115,7 +122,8 @@ export function requireCustomer(account, uid) {
 
 export function requirePurchasable(account, now, purchase = PRO_PURCHASE) {
   const kind = planKind(account.plan);
-  requirePayment(['free', 'pro', 'pro_max'].includes(kind) && purchaseForIntent(purchase.planId)
+  if (isTopUp(purchase)) return requireTopUpAllowed(account, now);
+  requirePayment(['free', 'pro', 'pro_max', 'payg'].includes(kind) && purchaseForIntent(purchase.planId)
     && !(kind === 'pro_max' && purchase.planId === 'pro'), 'PLAN_UNAVAILABLE', 'This account cannot purchase that plan.');
   requirePayment(account.subscriptionExpiresAt == null || Number.isFinite(dateMillis(account.subscriptionExpiresAt)),
     'ENTITLEMENT_UNAVAILABLE', 'Subscription needs review before purchase.', 409);
@@ -124,4 +132,17 @@ export function requirePurchasable(account, now, purchase = PRO_PURCHASE) {
   'ACTIVE_PRO', 'Unresolved subscription requires review.');
   try { evaluateEntitlement(account, now); }
   catch { requirePayment(false, 'ENTITLEMENT_UNAVAILABLE', 'Subscription needs review before purchase.', 409); }
+}
+
+// Top-ups: Free (with or without a Trial), Pay as you go, or a Pro / Pro Max plan
+// that has ended. A running monthly plan keeps its own allowance; the customer
+// switches when it ends (unused credit stays on the account either way).
+export function requireTopUpAllowed(account, now) {
+  const kind = planKind(account.plan);
+  requirePayment(['free', 'payg', 'pro', 'pro_max'].includes(kind), 'PLAN_UNAVAILABLE', 'This account cannot top up.');
+  let entitlement;
+  try { entitlement = evaluateEntitlement(account, now); }
+  catch { requirePayment(false, 'ENTITLEMENT_UNAVAILABLE', 'Subscription needs review before purchase.', 409); }
+  requirePayment(!(['pro', 'pro_max'].includes(kind) && entitlement.activePro), 'MONTHLY_PLAN_ACTIVE',
+    `Your ${entitlement.plan} plan is active until ${String(entitlement.expiresAt).slice(0, 10)}. You can switch to Pay as you go when it ends.`);
 }

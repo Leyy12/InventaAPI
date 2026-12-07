@@ -16,8 +16,9 @@ import { PRO_MAX_SEGMENTS } from './paid-monthly-quota.js';
 import { CONSUMER_COLLECTION, publicConsumer } from './api-consumers.js';
 
 // Products one paid key may hold, each VARIANT counting as one (a product without
-// variants counts as one): Pro 7,500; Pro Max 15,000 (its one key covers all three segments).
-const keyProductLimit = plan => plan === 'pro_max' ? PRO_MAX_KEY_PRODUCT_LIMIT : PRO_KEY_PRODUCT_LIMIT;
+// variants counts as one): Pro 7,500; Pro Max and Pay as you go 15,000 (their one key
+// covers all three segments).
+const keyProductLimit = plan => plan === 'pro_max' || plan === 'payg' ? PRO_MAX_KEY_PRODUCT_LIMIT : PRO_KEY_PRODUCT_LIMIT;
 const keyFullError = plan => new ApiSecurityError(400, 'KEY_PRODUCT_LIMIT',
   `Your API key can hold at most ${keyProductLimit(plan).toLocaleString('en-US')} products (each variant counts as one).`);
 // How many variants a product contributes: a partial selection counts its selected
@@ -297,7 +298,7 @@ export function createApiKeyHandlers({ getDb, verifyIdToken, clock = () => new D
       if (segment && Object.hasOwn(counts, segment)) counts[segment] += n;
     });
     const summary = { total, limit: keyProductLimit(plan), unit: 'variants' };
-    return plan === 'pro_max' ? { ...summary, bySegment: PRO_MAX_SEGMENTS.map(segment => ({ segment, count: counts[segment] })) } : summary;
+    return plan === 'pro_max' || plan === 'payg' ? { ...summary, bySegment: PRO_MAX_SEGMENTS.map(segment => ({ segment, count: counts[segment] })) } : summary;
   }
 
   // Generate endpoint for paid plans: Pro and Pro Max each hold ONE key. Pro's key
@@ -571,7 +572,7 @@ export function createApiKeyHandlers({ getDb, verifyIdToken, clock = () => new D
             continue;
           }
           const credential = issued[next++];
-          const name = plan === 'pro' ? `${segment} API key` : 'Pro Max API key';
+          const name = plan === 'pro' ? `${segment} API key` : plan === 'payg' ? 'Pay-as-you-go API key' : 'Pro Max API key';
           tx.set(db.collection('api_keys').doc(credential.id), {
             ...credential.stored, ...sealed(credential), ...merged, scopeVersion: 0, name, ...(plan === 'pro' ? { segment } : {}),
             userId: actor.uid, userEmail: actor.email || '', status: 'active', createdAt: now, lastUsed: null, requestsUsed: 0,

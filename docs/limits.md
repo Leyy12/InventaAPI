@@ -9,12 +9,15 @@ every place follows.
 
 ## Plans
 
-| | Free Trial | Pro | Pro Max |
-|---|---|---|---|
-| Length | 7 days | Monthly | Monthly |
-| API keys | 1 | 1 | 1 (covers 3 segments) |
-| Products on the key | Up to 50 | Up to 7,500 | Up to 15,000 |
-| Products delivered per month | No allowance used | 15,000 | 20,000, shared by Grocery, Pharmacy and Hardware |
+| | Free Trial | Pro | Pro Max | Pay as you go |
+|---|---|---|---|---|
+| Length | 7 days | Monthly | Monthly | No expiry (prepaid) |
+| API keys | 1 | 1 | 1 (covers 3 segments) | 1 (covers 3 segments) |
+| Products on the key | Up to 50 | Up to 7,500 | Up to 15,000 | Up to 15,000 |
+| Products delivered per month | No allowance used | 15,000 | 20,000, shared by Grocery, Pharmacy and Hardware | What the balance pays for, ₱50 per 1,000 (optional monthly cap) |
+
+Pay as you go answers `402` when the balance is empty and `429` when its monthly
+spending cap is reached. See [pay-as-you-go.md](pay-as-you-go.md).
 
 Each product variant a catalog response sends counts as one. Monthly allowances
 reset on the 1st of the month (UTC). When fewer products are left than a page

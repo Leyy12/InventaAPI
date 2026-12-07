@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { accountBlocked, dateMillis, renewalPeriod } from '../functions/subscription-lifecycle.mjs';
+import { accountBlocked, dateMillis, renewalPeriod, planKind, PAYG_PLAN } from '../functions/subscription-lifecycle.mjs';
+import { CREDITS_COLLECTION, readCredits, creditTopUp } from './payg-credits.js';
 import { purchaseRequestContracts } from '../functions/request-limit-policy.mjs';
 import { resolveRequestContracts } from '../functions/request-contract-evidence.mjs';
 import { requirePaymentProject, requirePaymentRuntime } from './payment-isolation.js';
@@ -132,6 +133,26 @@ export async function fulfillPayment(db, payment, time) {
     }
     requireCustomer(account, order.userId);
     requirePurchasable(account, now, { planId: order.planId ?? 'pro' });
+    if (order.planId === 'payg') {
+      // Pay-as-you-go top-up: add the credit and make the account Pay as you go.
+      const creditsRef = db.collection(CREDITS_COLLECTION).doc(order.userId);
+      const credits = readCredits((await tx.get(creditsRef)).data());
+      const processedAt = now.toISOString();
+      const topped = creditTopUp(credits, order.credit, now);
+      tx.set(paymentRef, { ...evidence, userEmail: typeof account.email === 'string' ? account.email : '',
+        amount: order.amount, currency: order.currency,
+        paymentMethod: payment.paymentMethod ?? 'gcash', paymongoReferenceId: payment.paymentId,
+        paymongoPaymentIntentId: payment.paymentIntentId, paymongoCheckoutSessionId: payment.sessionId,
+        plan: order.plan, credit: order.credit, balanceAfter: topped.balance,
+        status: 'paid', entitlementGranted: true, createdAt: processedAt, webhookEventId: payment.eventId });
+      tx.set(eventRef, { ...evidence, processedAt });
+      tx.update(orderRef, { state: 'processed', paymentId: payment.paymentId, webhookEventId: payment.eventId,
+        processedAt, balanceAfter: topped.balance });
+      tx.set(creditsRef, { userId: order.userId, ...topped });
+      tx.update(userRef, { plan: PAYG_PLAN, apiRequestLimit: null, subscription_status: 'active', lastSubscribedAt: processedAt,
+        ...(planKind(account.plan) === 'payg' ? {} : { subscriptionStartedAt: processedAt }) });
+      return { duplicate: false, topUp: true };
+    }
     const legacy = order.requestAllowance === undefined;
     const acceptedTerms = legacy ? legacyPaidRequestAllowance(order, signedCheckoutOffers.get(payment)) : order.requestAllowance;
     const contractsRef = db.collection('account_request_contracts').doc(order.userId);
@@ -167,9 +188,15 @@ export function createPaymentWebhook({ getDb, getConfig, clock = () => new Date(
     if (!notifier || !messages) return;
     try {
       const orders = await db.collection('payment_orders').where('paymentId', '==', payment.paymentId).limit(1).get();
-      const userId = orders.docs[0]?.data().userId;
+      const order = orders.docs[0]?.data();
+      const userId = order?.userId;
       if (!userId) return;
       const account = (await db.collection('users').doc(userId).get()).data();
+      if (order.planId === 'payg' && messages.topUpReceived) {
+        await notifier.notify(db, { userId, email: account?.email, id: `payment-${payment.paymentId}`,
+          ...messages.topUpReceived(order.credit, order.balanceAfter) });
+        return;
+      }
       if (!account?.subscriptionExpiresAt) return;
       await notifier.notify(db, { userId, email: account.email, id: `payment-${payment.paymentId}`,
         ...messages.paymentReceived(account.plan, account.subscriptionExpiresAt) });

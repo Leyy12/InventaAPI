@@ -8,6 +8,7 @@ import { requestLimitPolicy, promisedRequestAllowance } from '../functions/reque
 import { resolveRequestContracts, preserveRequestContracts } from '../functions/request-contract-evidence.mjs';
 import { monthlyRequestLimit } from '../functions/entitlement-limits.mjs';
 import { MONTHLY_USAGE_COLLECTION, paidQuotaPlan, monthWindow, monthlyUsageId, monthlyUsed, monthlyUsage } from './paid-monthly-quota.js';
+import { CREDITS_COLLECTION, PAYG_BUCKET, readCredits, paygUsage, paygRefusal } from './payg-credits.js';
 
 
 function provablyPostCutover(accountSnapshot, cutoverAt, now) {
@@ -52,8 +53,10 @@ export async function consumeAccountQuota(db, { keyId, userId, credential, allow
     const paidPlan = paidQuotaPlan(entitlement);
     const month = paidPlan ? monthWindow(now) : null;
     // Pro and Pro Max: one monthly request allowance for the account.
-    const monthlyRef = paidPlan ? db.collection(MONTHLY_USAGE_COLLECTION).doc(monthlyUsageId(userId, month.window, 'account')) : null;
+    // Pay as you go: products used this month in their own bucket, and the balance.
+    const monthlyRef = paidPlan ? db.collection(MONTHLY_USAGE_COLLECTION).doc(monthlyUsageId(userId, month.window, paidPlan === 'payg' ? PAYG_BUCKET : 'account')) : null;
     const monthlyDoc = monthlyRef ? await transaction.get(monthlyRef) : null;
+    const creditsDoc = paidPlan === 'payg' ? await transaction.get(db.collection(CREDITS_COLLECTION).doc(userId)) : null;
     preserveRequestContracts(transaction, resolved);
     if (entitlement.normalization) transaction.update(userRef, entitlement.normalization);
     const effectiveAccount = { ...account, ...entitlement.normalization, plan: entitlement.plan, apiRequestLimit: entitlement.limit };
@@ -85,6 +88,17 @@ export async function consumeAccountQuota(db, { keyId, userId, credential, allow
             resetsAt: entitlement.expiresAt, productsIncluded: products, minimumProducts: TRIAL_MIN_PRODUCTS, maximumProducts: TRIAL_MAX_PRODUCTS } };
       }
       if (!usageDoc.exists) throw new ApiSecurityError(503, 'USAGE_UNAVAILABLE', 'Daily Trial request usage requires verification.');
+    }
+    if (paidPlan === 'payg') {
+      // Admission only, as below. Refused while nothing can be paid for: 402 for an
+      // empty balance, 429 when this month's spending cap is reached.
+      const used = monthlyUsed(monthlyDoc.exists ? monthlyDoc.data() : undefined, month.window);
+      const usage = paygUsage(month.window, used, readCredits(creditsDoc.exists ? creditsDoc.data() : undefined), month.resetsAt);
+      if (usage.remaining <= 0) return { denied: paygRefusal(usage) };
+      const keyUsed = key.resetAt === month.resetsAt && Number.isSafeInteger(key.requestsUsed) && key.requestsUsed >= 0 ? key.requestsUsed : 0;
+      transaction.update(keyRef, { lastUsed: now.toISOString(), requestsUsed: Math.min(keyUsed + 1, Number.MAX_SAFE_INTEGER), resetAt: month.resetsAt });
+      return { key: { ...key, id: keyId }, account: effectiveAccount, usage,
+        productCharge: { userId, plan: paidPlan, window: month.window, resetsAt: month.resetsAt } };
     }
     if (paidPlan) {
       // Admission only: the catalog route charges the variants it actually sends

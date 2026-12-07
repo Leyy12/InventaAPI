@@ -5,7 +5,7 @@ import { DEFAULT_REQUEST_LIMITS, requestLimitPolicy, requestPolicyVersion, purch
 import { resolveRequestContracts, preserveRequestContracts } from '../functions/request-contract-evidence.mjs';
 import { requirePaymentRuntime } from './payment-isolation.js';
 import { legacySavedRequestAllowance } from './legacy-payment-offer.js';
-import { purchaseForIntent, settlementForPurchase, authenticatedPayment, refFor, modeKey, matchesPurchase, orderIdValid,
+import { purchaseForIntent, isTopUp, settlementForPurchase, authenticatedPayment, refFor, modeKey, matchesPurchase, orderIdValid,
   requirePayment, requireCustomer, requirePurchasable } from './payment-contract.js';
 
 // Provider retention is 24h. Stop at 23h to leave a clock/network safety margin.
@@ -42,7 +42,7 @@ export function createPaymentHandlers({ getDb, verifyIdToken, getConfig, createS
     requirePayment(purchase, 'UNSUPPORTED_PLAN', 'Unsupported purchase plan.', 400);
     requirePayment(!['planId', 'purchaseId', 'planName', 'discount', 'discountAmount', 'billingProfile', 'listAmount',
       'globalTestBilling', 'globalTestAmountCentavos', 'expectedAmount', 'settlementAmount', 'requestAllowance',
-      'requestAllowanceContracts', 'planRequestLimits'].some(field => Object.hasOwn(body, field)),
+      'requestAllowanceContracts', 'planRequestLimits', 'credit', 'intent'].some(field => Object.hasOwn(body, field)),
       'PURCHASE_MISMATCH', 'Purchase terms are server-controlled.', 400);
     for (const field of ['amount', 'currency', 'durationDays', 'apiRequestLimit']) {
       requirePayment(body[field] === undefined || body[field] === purchase[field], 'PURCHASE_MISMATCH', 'Purchase terms are server-controlled.', 400);
@@ -76,8 +76,9 @@ export function createPaymentHandlers({ getDb, verifyIdToken, getConfig, createS
       requirePayment(body.requestPolicyVersion === policyVersion || body.requestPolicyVersion === undefined
         && policyVersion === requestPolicyVersion(DEFAULT_REQUEST_LIMITS), 'REQUEST_POLICY_CHANGED',
       'Plan request terms changed. Refresh the plan details before starting checkout.', 409);
+      // Top-ups have no daily request limit; monthly plans keep their promised terms.
       acceptedRequestAllowance = { planId: purchase.planId,
-        limit: purchaseRequestContracts(account, contracts, purchase.planId, limits[purchase.planId]).plans[purchase.planId].limit,
+        limit: isTopUp(purchase) ? null : purchaseRequestContracts(account, contracts, purchase.planId, limits[purchase.planId]).plans[purchase.planId].limit,
         period: 'utc_daily', policyVersion };
       const lock = (await tx.get(lockRef)).data();
       if (lock) {
@@ -270,11 +271,16 @@ export function createPaymentHandlers({ getDb, verifyIdToken, getConfig, createS
         subscriptionStartedAt: effective.startedAt,
         subscriptionExpiresAt: effective.expiresAt, lastSubscribedAt: account.lastSubscribedAt || null,
         expired: effective.expired, ...(effective.expired ? { expiredAt: effective.expiresAt } : {}), paymentConfirmed,
-        canPurchasePro: effective.level < 2 && planKind(account.plan) !== 'pro_max',
-        canPurchaseProMax: effective.level < 2 || planKind(account.plan) === 'pro_max',
+        // Pay as you go can move to a monthly plan at any time; top-ups need no
+        // running monthly plan (see requireTopUpAllowed).
+        canPurchasePro: effective.activePayg === true || effective.level < 2 && planKind(account.plan) !== 'pro_max',
+        canPurchaseProMax: effective.activePayg === true || effective.level < 2 || planKind(account.plan) === 'pro_max',
+        activePayg: effective.activePayg === true,
+        canTopUp: effective.activePayg === true || !(effective.activePro && ['pro', 'pro_max'].includes(planKind(account.plan))),
         serverTime: now.toISOString(),
-        secondsRemaining: (effective.activePro || effective.activeTrial) ? Math.max(0, (Date.parse(effective.expiresAt) - now.getTime()) / 1000) : 0,
-        daysLeft: (effective.activePro || effective.activeTrial) ? Math.ceil((Date.parse(effective.expiresAt) - now.getTime()) / 86400000) : 0 };
+        // Prepaid credit has no end date.
+        secondsRemaining: (effective.activePro || effective.activeTrial) && effective.expiresAt ? Math.max(0, (Date.parse(effective.expiresAt) - now.getTime()) / 1000) : 0,
+        daysLeft: (effective.activePro || effective.activeTrial) && effective.expiresAt ? Math.ceil((Date.parse(effective.expiresAt) - now.getTime()) / 86400000) : 0 };
     });
     return res.json(result);
   });

@@ -62,6 +62,8 @@ export async function resolveRequestContracts(tx, db, uid, account, { recoverHis
   let applicable = intactPromise || verifiedHistory;
   for (const doc of history.docs) {
     const order = doc.data();
+    // Pay-as-you-go top-ups add prepaid credit and promise no request terms.
+    if (order.planId === 'payg') continue;
     if (order.state !== 'processed') {
       // Unfulfilled checkout attempts are not purchases. A non-finalized record
       // claiming an entitlement/paid period needs reconciliation, not omission.

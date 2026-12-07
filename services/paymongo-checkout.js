@@ -27,13 +27,16 @@ export function checkoutPayload(order, dashboardUrl) {
   const demonstration = order.billingProfile === GLOBAL_LIVE_TEST_PROFILE;
   return { data: { attributes: {
     line_items: [{ amount: order.amount, currency: order.currency, quantity: 1,
-      name: demonstration ? `InventaAPI ${order.plan} — Capstone Demonstration` : `InventaAPI ${order.plan} Plan`,
-      description: demonstration ? '₱5 demonstration payment for the InventaAPI capstone project. One-time charge; no automatic renewal.' : order.planId === 'pro_max'
+      name: demonstration ? `InventaAPI ${order.plan} — Capstone Demonstration` : order.planId === 'payg'
+        ? `InventaAPI Pay-as-you-go top-up ₱${(order.credit / 100).toLocaleString('en-US')}` : `InventaAPI ${order.plan} Plan`,
+      description: demonstration ? '₱5 demonstration payment for the InventaAPI capstone project. One-time charge; no automatic renewal.'
+        : order.planId === 'payg' ? `Prepaid credit: ₱50 per 1,000 products (each variant counts as one). No expiry.`
+        : order.planId === 'pro_max'
         ? '1 Month Subscription — Unlimited account API quota' : `1 Month Subscription — ${PRO_DAILY_REQUEST_LIMIT} API requests/day` }],
     payment_method_types: ['qrph'], success_url: success.href,
     cancel_url: cancel.href,
-    reference_number: order.id, metadata: { orderId: order.id, planId: order.planId ?? 'pro', plan: order.plan },
-    statement_descriptor: order.planId === 'pro_max' ? 'InventaAPI Pro Max' : 'InventaAPI Pro Plan',
+    reference_number: order.id, metadata: { orderId: order.id, planId: order.planId ?? 'pro', plan: order.plan, ...(order.intent ? { intent: order.intent } : {}) },
+    statement_descriptor: order.planId === 'payg' ? 'InventaAPI Top-up' : order.planId === 'pro_max' ? 'InventaAPI Pro Max' : 'InventaAPI Pro Plan',
     send_email_receipt: false, show_description: true, show_line_items: true,
   } } };
 }

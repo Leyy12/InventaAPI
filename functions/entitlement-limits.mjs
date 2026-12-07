@@ -32,3 +32,19 @@ export const PAID_MONTHLY_REQUEST_LIMIT = PRO_MONTHLY_PRODUCT_LIMIT;
 export const PRO_MAX_SEGMENT_KEYS = 3; // segments covered by the one Pro Max key
 export const PRO_KEY_PRODUCT_LIMIT = 7500;
 export const PRO_MAX_KEY_PRODUCT_LIMIT = 15000;
+
+// Pay as you go: prepaid credit, no monthly fee and no expiry. ₱50 per 1,000
+// products, counted like Pro and Pro Max (each variant a catalog response sends
+// counts as one; a variant an app already received this month is free), so each
+// product costs 5 centavos. Top-ups go through PayMongo; amounts in centavos.
+export const PAYG_CENTAVOS_PER_PRODUCT = 5;
+export const PAYG_PRICE_PER_THOUSAND_CENTAVOS = PAYG_CENTAVOS_PER_PRODUCT * 1000;
+export const PAYG_TOP_UP_CENTAVOS = Object.freeze([10000, 50000, 100000]);
+export const PAYG_MIN_TOP_UP_CENTAVOS = PAYG_TOP_UP_CENTAVOS[0];
+// Low-balance email when the balance falls to 20% of what it was after the last
+// top-up, and again when it runs out.
+export const PAYG_LOW_BALANCE_PERCENT = 20;
+// Highest monthly spending cap a customer can set (₱1,000,000).
+export const PAYG_MAX_CAP_CENTAVOS = 100000000;
+// The one Pay-as-you-go key covers all three segments, like Pro Max.
+export const PAYG_KEY_PRODUCT_LIMIT = PRO_MAX_KEY_PRODUCT_LIMIT;

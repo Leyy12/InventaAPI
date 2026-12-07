@@ -96,7 +96,8 @@ function CustomerCatalogSession() {
   const activeTrial = entitlement?.activeTrial === true;
   // Paid key rules: Pro and Pro Max each add products to their one key (Pro Max's covers all segments).
   const paidKeyPlan = entitlement?.activePro === true
-    ? entitlement.plan === 'Pro Max' ? 'pro_max' : entitlement.plan === 'Pro' ? 'pro' : null : null;
+    // Pay as you go adds to one key for every segment, like Pro Max.
+    ? entitlement.plan === 'Pro Max' || entitlement.plan === 'Pay as you go' ? 'pro_max' : entitlement.plan === 'Pro' ? 'pro' : null : null;
   const [paidResults, setPaidResults] = useState<PaidAddResult[] | null>(null);
   const headerSlot = useWorkspaceHeaderSlot()?.target ?? null;
   const [summaryElement, setSummaryElement] = useState<HTMLElement | null>(null);
@@ -599,7 +600,7 @@ function CustomerCatalogSession() {
   const addPaidProducts = async () => {
     if (!user || !paidKeyPlan || generating || selectedProducts.size === 0) return;
     const adding = selectedLinkedProducts(products, appUser, selectedProducts);
-    if (!await confirmAddition(adding, paidKeyPlan === 'pro' ? 'your Pro API key' : 'your Pro Max API key',
+    if (!await confirmAddition(adding, paidKeyPlan === 'pro' ? 'your Pro API key' : entitlement?.plan === 'Pay as you go' ? 'your API key' : 'your Pro Max API key',
       'They become available through your API key right away, and each variant delivered counts toward your monthly allowance.')) return;
     setGenerating(true); setSelectionError('');
     try {

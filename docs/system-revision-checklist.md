@@ -154,18 +154,20 @@ Skipped at the owner's request (December 2026). The list is kept for later.
 - [ ] Add store data to the catalog (admin form or CSV)
 
 ### 9. Pay-as-you-go subscription
-- [ ] Set the pricing model, for example ₱X per 1,000 requests and/or per product variant, with no monthly fee
-- [ ] Add a PAYG plan in the entitlements, alongside Trial, Pro and Pro Max
-- [ ] Meter usage per billing period (reuse the usage count from item 3)
-- [ ] Choose a billing method:
-  - [ ] Prepaid credits (top up through PayMongo, deducted per request), recommended because it's simpler and avoids unpaid bills
-  - [ ] Or postpaid, with a monthly invoice generated from usage
-- [ ] Show remaining balance, cost so far and estimated monthly cost in the dashboard
-- [ ] Email low-balance warnings at 20% and 0%
-- [ ] Decide what happens at zero balance: block with 402/429 plus a clear message
-- [ ] Let users set a spending cap
-- [ ] Update the pricing page, `services/payment-contract.js` and checkout/webhook
-- [ ] Tests: metering accuracy, deductions, top-up, zero balance, switching plans
+See [pay-as-you-go.md](pay-as-you-go.md).
+- [x] Set the pricing model: ₱50 per 1,000 products (each variant counts as one, as on Pro and Pro Max), with no monthly fee
+- [x] Add a PAYG plan in the entitlements, alongside Trial, Pro and Pro Max ("Pay as you go": one key for all segments, no expiry)
+- [x] Meter usage per billing period (reuse the usage count from item 3): products per calendar month, bucket `payg`
+- [x] Choose a billing method:
+  - [x] Prepaid credits (top up ₱100 / ₱500 / ₱1,000 through PayMongo, deducted per product sent)
+  - [ ] ~~Or postpaid, with a monthly invoice generated from usage~~ (not chosen)
+- [x] Show remaining balance, cost so far and estimated monthly cost in the dashboard (Plan & Billing)
+- [x] Email low-balance warnings at 20% and 0%
+- [x] Decide what happens at zero balance: `402 PAYG_BALANCE_EMPTY` with a clear message; spending cap reached: `429`
+- [x] Let users set a spending cap (monthly, optional)
+- [x] Update the pricing page, `services/payment-contract.js` and checkout/webhook
+- [x] Tests: metering accuracy, deductions, top-up, zero balance, switching plans (`tests/supabase/payg.test.mjs`)
+- [ ] Release: apply `20261207010000_account_credits.sql` to the Supabase project
 
 ---
 

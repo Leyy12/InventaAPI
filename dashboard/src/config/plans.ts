@@ -147,7 +147,8 @@ export type PlanId = keyof typeof SUBSCRIPTION_PLANS;
 // Active Pro / Pro Max allowance in words; null for Trial and other plans.
 export function paidAllowanceLabel(entitlement: { activePro?: boolean; plan?: string } | null | undefined): string | null {
   if (!entitlement?.activePro) return null;
-  return entitlement.plan === 'Pro' ? PRO_REQUEST_LABEL : entitlement.plan === 'Pro Max' ? PRO_MAX_REQUEST_LABEL : null;
+  return entitlement.plan === 'Pro' ? PRO_REQUEST_LABEL : entitlement.plan === 'Pro Max' ? PRO_MAX_REQUEST_LABEL
+    : entitlement.plan === 'Pay as you go' ? '₱50 per 1,000 products from your prepaid balance (all segments)' : null;
 }
 export type PlanRequestLimits = { free_trial: number | null; pro: number; pro_max: number | null };
 export function requestAllowanceLabel(limit: number | null | undefined, trial = false): string {
