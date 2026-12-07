@@ -196,7 +196,9 @@ export function createPaymentHandlers({ getDb, verifyIdToken, getConfig, createS
         const safeReasons = ['CHECKOUT_PROVIDER_READ', 'CHECKOUT_PROVIDER_STATE', 'CHECKOUT_PAYMENT_RECONCILIATION',
           'CHECKOUT_EXPIRATION_UNCONFIRMED', 'CHECKOUT_STILL_ACTIVE', 'CHECKOUT_REVIEW'];
         report({ code: 'CHECKOUT_REPLACEMENT_REVIEW', orderId: old.id, sessionId: old.sessionId,
-          reason: safeReasons.includes(error.code) ? error.code : 'CHECKOUT_PROVIDER_OR_COMMIT_UNAVAILABLE' });
+          reason: safeReasons.includes(error.code) ? error.code : 'CHECKOUT_PROVIDER_OR_COMMIT_UNAVAILABLE',
+          ...(Number.isInteger(error.providerStatus) ? { providerStatus: error.providerStatus } : {}),
+          ...(/^[a-z_]{1,60}$/u.test(error.providerCode || '') ? { providerCode: error.providerCode } : {}) });
         requirePayment(false, 'CHECKOUT_REVIEW', 'Existing checkout must be safely closed or reconciled before replacement.', 503);
       }
     }

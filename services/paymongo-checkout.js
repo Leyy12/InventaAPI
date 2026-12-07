@@ -1,5 +1,5 @@
 import { PRO_DAILY_REQUEST_LIMIT } from '../functions/entitlement-limits.mjs';
-import { matchesPurchase, retirableUnpaidCheckout, providerId, requirePayment, GLOBAL_LIVE_TEST_PROFILE } from './payment-contract.js';
+import { matchesPurchase, retirableUnpaidCheckout, providerId, requirePayment, PaymentError, GLOBAL_LIVE_TEST_PROFILE } from './payment-contract.js';
 
 export function samePaymentMethods(left, right) {
   return Array.isArray(left) && left.length > 0 && Array.isArray(right)
@@ -81,7 +81,14 @@ export async function expirePaymongoCheckout({ request, config, order,
   const signal = () => { budget.throwIfAborted(); return AbortSignal.any([budget, AbortSignal.timeout(4000)]); };
   const read = async () => {
     const response = await request(url, { method: 'GET', redirect: 'error', headers, signal: signal() });
-    requirePayment(response.ok, 'CHECKOUT_PROVIDER_READ', 'Existing checkout could not be retrieved.', 503);
+    if (!response.ok) {
+      // PayMongo's status and error code (never the key or the body) go into the
+      // support log, so a refused read can be told apart from an outage.
+      const error = new PaymentError(503, 'CHECKOUT_PROVIDER_READ', 'Existing checkout could not be retrieved.');
+      error.providerStatus = response.status;
+      try { error.providerCode = String((await response.json())?.errors?.[0]?.code ?? '').slice(0, 60) || undefined; } catch { /* no JSON */ }
+      throw error;
+    }
     const session = (await response.json())?.data;
     const attrs = session?.attributes;
     const intent = attrs?.payment_intent;
