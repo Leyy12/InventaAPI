@@ -2,7 +2,8 @@
 // Import CSV template columns. The API still validates every value; this only
 // picks the right source column for each field and drops everything else.
 
-export const TEMPLATE_COLUMNS = ['name', 'brand', 'segment', 'category', 'size', 'flavor', 'sku', 'description', 'expiration_date', 'image_url'] as const;
+export const TEMPLATE_COLUMNS = ['name', 'brand', 'segment', 'category', 'size', 'flavor', 'sku', 'description', 'expiration_date', 'image_url',
+  'store', 'branch', 'location', 'store_type', 'store_stock'] as const;
 type Field = typeof TEMPLATE_COLUMNS[number];
 
 // Header names the API already understands (services/catalog-import.js aliases).
@@ -20,6 +21,10 @@ const API_ALIASES: Record<string, Field | 'description'> = {
   expiry: 'expiration_date', expiry_date: 'expiration_date', exp_date: 'expiration_date', expirationdate: 'expiration_date',
   image_url: 'image_url', imageurl: 'image_url',
   specs: 'size', flavors: 'flavor', sizes: 'size',
+  store: 'store', store_name: 'store', storename: 'store', retailer: 'store', outlet: 'store',
+  branch: 'branch', store_branch: 'branch', location: 'location', store_location: 'location', address: 'location',
+  store_type: 'store_type', storetype: 'store_type', outlet_type: 'store_type', channel: 'store_type',
+  store_stock: 'store_stock', branch_stock: 'store_stock', stock_on_hand: 'store_stock',
 };
 
 // Source columns to try for each field, best first. Open Food Facts names come first
@@ -35,10 +40,15 @@ const SOURCES: Record<Field, string[]> = {
   description: ['description', 'generic_name_en', 'generic_name'],
   expiration_date: ['expiration_date', 'expiry_date', 'expiry', 'exp_date'],
   image_url: ['image_url', 'image_front_url', 'imageurl', 'image'],
+  store: ['store', 'store_name', 'storename', 'retailer', 'outlet'],
+  branch: ['branch', 'store_branch'],
+  location: ['location', 'store_location', 'address', 'city'],
+  store_type: ['store_type', 'storetype', 'outlet_type', 'channel'],
+  store_stock: ['store_stock', 'branch_stock', 'stock_on_hand'],
 };
 
 // Same maximum lengths the API enforces.
-const LIMITS: Partial<Record<Field, number>> = { name: 160, brand: 120, category: 120, description: 4000 };
+const LIMITS: Partial<Record<Field, number>> = { name: 160, brand: 120, category: 120, description: 4000, store: 120, branch: 120 };
 
 const key = (header: string) => header.replace(/^﻿/u, '').trim().toLowerCase().replace(/\s+/gu, '_');
 const titleCase = (text: string) => text.replace(/[-_]+/gu, ' ').replace(/\b\p{L}/gu, letter => letter.toUpperCase());

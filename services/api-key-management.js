@@ -98,7 +98,12 @@ function keyName(value) {
 }
 
 export function createApiKeyHandlers({ getDb, verifyIdToken, clock = () => new Date(), monthlyCutoverAt = null, vaultSecret = null,
-  notifier = null, messages = null }) {
+  notifier = null, messages = null, alerts = null }) {
+  // Security alert email for key regeneration / revocation (services/security-alerts.js).
+  const securityAlert = async (actor, type, keyName) => {
+    try { await (await alerts?.())?.record({ userId: actor.uid, email: actor.email, type, details: { keyName: keyName || 'API key' } }); }
+    catch { /* alerts are best effort */ }
+  };
   // Best-effort email + bell after a key change; never affects the change itself.
   const tell = async (db, actor, message) => {
     if (!notifier || !messages) return;
@@ -425,6 +430,7 @@ export function createApiKeyHandlers({ getDb, verifyIdToken, clock = () => new D
         return replacement;
       });
       await audit(db, 'API Key Replaced', actor, oldRef.id);
+      await securityAlert(actor, 'api_key_replaced', record.name);
       return res.json({ success: true,
         ...publicKeyMetadata(issued.id, record, context.entitlement, context.usage),
         key: issued.credential });
@@ -581,13 +587,15 @@ export function createApiKeyHandlers({ getDb, verifyIdToken, clock = () => new D
     }),
     revoke: authenticated(async (req, res, actor, db) => {
       const ref = refFor(db, req.params.id);
-      await db.runTransaction(async tx => {
+      const revoked = await db.runTransaction(async tx => {
         const entitlement = await currentAccount(tx, db, actor.uid);
-        assertOwner(await tx.get(ref), actor.uid);
+        const key = assertOwner(await tx.get(ref), actor.uid);
         tx.update(ref, { status: 'revoked', revokedAt: clock() });
         serializeTrialMutation(tx, db, actor.uid, entitlement);
+        return key;
       });
       await audit(db, 'API Key Revoked', actor, ref.id);
+      await securityAlert(actor, 'api_key_revoked', revoked?.name);
       return res.json({ success: true, message: 'API key revoked.' });
     }),
     // Apps (websites / servers) detected using this account's keys, newest first.

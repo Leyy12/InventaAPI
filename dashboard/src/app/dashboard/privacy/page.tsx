@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAuth } from "@/lib/supabase/auth-context";
+import { withRecentMfa, MFA_REAUTH_REQUIRED } from "@/lib/supabase-auth";
 import { Shield, Trash2, AlertTriangle } from "lucide-react";
 import SettingsTabs from "@/components/layout/SettingsTabs";
 
@@ -16,12 +17,17 @@ export default function PrivacySettingsPage() {
     setDeleting(true);
     
     try {
-      const token = await user.getIdToken();
       const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5002';
-      const response = await fetch(`${base}/api/v1/account/deletion`, { method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirm: true }), cache: 'no-store' });
+      // Two-factor accounts are asked for their authenticator code again first.
+      const response = await withRecentMfa(async () => fetch(`${base}/api/v1/account/deletion`, { method: 'POST',
+        headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true }), cache: 'no-store' }));
       const result = await response.json();
+      if (result?.code === MFA_REAUTH_REQUIRED) {
+        alert('Your account was not deleted. Deleting it needs the code from your authenticator app.');
+        setDeleting(false);
+        return;
+      }
       if (!response.ok) throw new Error('Deletion was not confirmed.');
       if (!result.deleted) {
         alert(result.message || 'Access is disabled; cleanup needs a retry or support.');

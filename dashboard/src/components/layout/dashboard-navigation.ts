@@ -10,8 +10,9 @@ export const dashboardRoutes = [
   { name: 'Settings', href: '/dashboard/settings', icon: Settings },
 ] as const;
 
-// Privacy is a tab inside Settings, so Settings stays highlighted there.
+// Security and Privacy are tabs inside Settings, so Settings stays highlighted there.
 export function routeActive(pathname: string, href: string) {
-  if (href === '/dashboard/settings' && (pathname === '/dashboard/privacy' || pathname.startsWith('/dashboard/privacy/'))) return true;
+  if (href === '/dashboard/settings' && ['/dashboard/privacy', '/dashboard/security']
+    .some(tab => pathname === tab || pathname.startsWith(`${tab}/`))) return true;
   return pathname === href || (href !== '/dashboard' && pathname.startsWith(`${href}/`));
 }

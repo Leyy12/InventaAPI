@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { X, Check, ArrowLeft, Loader2, ExternalLink } from "lucide-react";
 import { useAuth } from "@/lib/supabase/auth-context";
+import { withRecentMfa } from "@/lib/supabase-auth";
 import { type PlanId, getCumulativeFeatures } from "@/config/plans";
 import { usePlanCatalog } from '@/lib/plan-request-policy';
 
@@ -83,12 +84,15 @@ export default function SubscriptionModal({
     setStep(2); // Show loading state
 
     try {
-      const token = await user.getIdToken();
-      const response = await fetch(`${API_BASE}/api/v1/checkout/create-gcash`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ plan: selectedPlan, requestPolicyVersion }),
-        cache: "no-store",
+      // Two-factor accounts may be asked for their authenticator code again first.
+      const response = await withRecentMfa(async () => {
+        const token = await user.getIdToken();
+        return fetch(`${API_BASE}/api/v1/checkout/create-gcash`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ plan: selectedPlan, requestPolicyVersion }),
+          cache: "no-store",
+        });
       });
 
       const data = await response.json();

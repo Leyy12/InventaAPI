@@ -13,7 +13,11 @@ test('static wiring: all management routes use tested authenticated handlers', (
     ['patch', '/:id/products', 'products'], ['patch', '/:id', 'rename'], ['delete', '/:id', 'revoke'],
     // Apps detected using the key: list, and block / unblock one.
     ['get', '/consumers', 'consumers'], ['patch', '/consumers/:consumerId', 'blockConsumer'],
-  ]) assert.ok(routes.includes(`router.${verb}('${path}', handlers.${handler})`));
+  ]) {
+    // An allowFields(...) body check may sit before the handler (unknown fields → 400).
+    // Creating, replacing and revoking also ask for a recent authenticator code (recentMfa).
+    assert.match(routes, new RegExp(`router\\.${verb}\\('${path}', (?:allowFields\\(\\[[^\\]]*\\]\\), )?(?:recentMfa, )?handlers\\.${handler}\\)`, 'u'));
+  }
   // The app routes must be registered before the generic '/:id' routes.
   assert.ok(routes.indexOf("router.get('/consumers'") < routes.indexOf("router.get('/:id'"));
   assert.match(routes, /getAuth\(\)\.verifyIdToken\(token, checkRevoked\)/u);
@@ -21,17 +25,17 @@ test('static wiring: all management routes use tested authenticated handlers', (
   // authenticated, transactionally guarded management handler.
   assert.match(routes, /router\.get\('\/history', createApiHistoryHandler\(/u);
   // History deletion is token-scoped and tested separately (product-allowance/history-delete).
-  assert.match(routes, /router\.post\('\/history\/delete', createApiHistoryDeleteHandler\(/u);
+  assert.match(routes, /router\.post\('\/history\/delete', (?:allowFields\(\[[^\]]*\]\), )?createApiHistoryDeleteHandler\(/u);
   assert.equal((routes.match(/router\.(get|post|patch|delete)\(/gu) || []).length, 13);
 });
 
 test('static wiring: protected DaaS endpoints consume account quota, with paid sales checked in transaction', () => {
   const routes = source('../routes/daas.js');
-  assert.match(routes, /router\.get\('\/catalog', authenticateApiKey, enforceRequestLimit/u);
-  assert.match(routes, /router\.post\('\/sales', authenticateApiKey, enforceRequestLimit/u);
+  assert.match(routes, /router\.get\('\/catalog', (?:repeatGuard, )?authenticateApiKey, validateCatalogQuery, enforceRequestLimit/u);
+  assert.match(routes, /router\.post\('\/sales', (?:salesSwitch, )?authenticateApiKey, enforceRequestLimit/u);
   assert.doesNotMatch(routes, /recommendations/u);
-  assert.match(routes, /router\.get\('\/sales-feed', authenticateApiKey, requirePaidSubscription, enforceRequestLimit/u);
-  assert.match(routes, /router\.get\('\/sales-feed', authenticateApiKey, requirePaidSubscription, enforceRequestLimit/u);
+  assert.match(routes, /router\.get\('\/sales-feed', (?:salesSwitch, )?authenticateApiKey, requirePaidSubscription, enforceRequestLimit/u);
+  assert.match(routes, /router\.get\('\/sales-feed', (?:salesSwitch, )?authenticateApiKey, requirePaidSubscription, enforceRequestLimit/u);
   assert.match(source('../services/account-quota.js'), /paidSubscriptionRequired && \(entitlement\.level < 1 \|\| entitlement\.activeTrial\)/u);
   assert.match(routes, /requestsUsed: req\.requestUsage\.used/u);
   assert.doesNotMatch(routes, /req\.apiKeyData\.plan/u);

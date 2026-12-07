@@ -13,6 +13,7 @@ import {
   Package,
   Settings,
   ShieldAlert,
+  Activity,
   LogOut,
   FileText,
   X,
@@ -25,6 +26,7 @@ const adminRoutes = [
   { name: "Product Submissions",    href: "/submissions", icon: FileText       },
 
   { name: "API Key Inventory",      href: "/consumers", icon: Key             },
+  { name: "API Usage",              href: "/usage",     icon: Activity        },
 
   { name: "Audit Logs",             href: "/audit",     icon: ShieldAlert     },
   { name: "System Settings",        href: "/settings",  icon: Settings        },

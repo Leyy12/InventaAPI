@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onIdTokenChanged, User } from '@/lib/supabase-auth';
-import { doc, getDocFromServer } from '@/lib/data/data-client';
+import { doc, getDocFromServer, DataError } from '@/lib/data/data-client';
 import { auth, db } from './config';
 import { useRouter } from 'next/navigation';
 import { createAuthSession, createLogoutAction, profileRole, type AuthStatus, type LogoutResult } from '../../../../services/auth-navigation';
@@ -37,7 +37,13 @@ export const AdminAuthProvider = ({ children }: { children: React.ReactNode }) =
         // Token refresh and role read share one bounded/generation-checked attempt.
         // Observer events must not force another token event in a refresh loop.
         await currentUser.getIdToken(forceRefresh);
-        const snapshot = await getDocFromServer(doc(db, 'users', currentUser.uid));
+        let snapshot;
+        try { snapshot = await getDocFromServer(doc(db, 'users', currentUser.uid)); }
+        catch (error) {
+          // Admin without two-factor sign-in yet: not an admin session; the login page sets it up.
+          if (error instanceof DataError && (error.code === 'mfa-enrollment-required' || error.code === 'mfa-required')) return null;
+          throw error;
+        }
         const profile = snapshot.exists() ? snapshot.data() : null;
         if (profileRole(profile) !== 'admin') return null;
         return { ...profile, uid: currentUser.uid, email: currentUser.email || '',

@@ -1,5 +1,6 @@
 import {
   comparisonText,
+  normalizeStoreType,
   projectProduct,
   withoutPrices,
 } from './product-contract.js';
@@ -25,6 +26,58 @@ export function authorizedProductIds(apiKeyData = {}) {
   return [...new Set([...fullProducts, ...legacyProducts, ...partialProducts]
     .filter(id => typeof id === 'string' && id.trim())
     .map(id => id.trim()))];
+}
+
+// ?brand=, ?store= and ?store_type= on the catalog. brand and store match the whole
+// name, ignoring case and extra spaces (accents count: "Nestle" is not "Nestlé").
+// store_type takes the same spellings as the admin form. When store or store_type is
+// given, each product's stores list is narrowed to the stores that matched.
+export function filterCatalogProducts(products, { brand = '', store = '', storeType = '' } = {}) {
+  const wantedBrand = comparisonText(brand);
+  const wantedStore = comparisonText(store);
+  const wantedType = storeType ? normalizeStoreType(storeType) : null;
+  const byStore = !!wantedStore || !!wantedType;
+  const result = [];
+  for (const product of products) {
+    if (wantedBrand && comparisonText(product.brand) !== wantedBrand) continue;
+    if (!byStore) { result.push(product); continue; }
+    const stores = (product.stores || []).filter(entry =>
+      (!wantedStore || comparisonText(entry.store) === wantedStore)
+      && (!wantedType || entry.storeType === wantedType));
+    if (stores.length) result.push({ ...product, stores });
+  }
+  return result;
+}
+
+// The brands and stores in a key's catalog, with how many products each has, for
+// GET /daas/v1/brands and /daas/v1/stores. Sorted by name; spelling as first seen.
+export function catalogBrands(products) {
+  const brands = new Map();
+  for (const product of products) {
+    const key = comparisonText(product.brand);
+    if (!key) continue;
+    const entry = brands.get(key) || { brand: product.brand, products: 0 };
+    entry.products += 1;
+    brands.set(key, entry);
+  }
+  return [...brands.values()].sort((a, b) => comparisonText(a.brand).localeCompare(comparisonText(b.brand)));
+}
+export function catalogStores(products) {
+  const stores = new Map();
+  for (const product of products) {
+    const counted = new Set();
+    for (const entry of product.stores || []) {
+      const key = `${comparisonText(entry.store)}|${comparisonText(entry.branch)}`;
+      const row = stores.get(key) || { store: entry.store, branch: entry.branch ?? null, location: entry.location ?? null,
+        storeType: entry.storeType ?? null, products: 0 };
+      if (!row.location && entry.location) row.location = entry.location;
+      if (!row.storeType && entry.storeType) row.storeType = entry.storeType;
+      if (!counted.has(key)) { row.products += 1; counted.add(key); }
+      stores.set(key, row);
+    }
+  }
+  return [...stores.values()].sort((a, b) => comparisonText(a.store).localeCompare(comparisonText(b.store))
+    || comparisonText(a.branch).localeCompare(comparisonText(b.branch)));
 }
 
 function matchesSearch(product, searchQuery) {
@@ -108,6 +161,7 @@ export function formatDaaSProduct(product, {
     id: product.id,
     sku: baseVariant?.sku || null,
     name: product.name,
+    brand: product.brand || null,
     description: product.description || '',
     category: product.category,
     segment: product.segment,
@@ -122,6 +176,8 @@ export function formatDaaSProduct(product, {
       return rest;
     }),
     expirationDate: baseVariant?.expirationDate || null,
+    // Where it is sold, with each store's stock (narrowed by ?store= / ?store_type=).
+    stores: Array.isArray(product.stores) ? product.stores : [],
     availableToConsumerSince: availabilityIso(availability?.availableSince),
   });
 }

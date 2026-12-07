@@ -8,7 +8,9 @@ const getConfig = () => paymentConfiguration({ mode: process.env.PAYMONGO_MODE, 
   dataProjectId: getDataStore().projectId,
   webhookSecret: process.env.PAYMONGO_WEBHOOK_SECRET, nodeEnv: process.env.NODE_ENV });
 // Preserve production startup failure on missing/misconfigured payment secrets.
-if (process.env.NODE_ENV === 'production') getConfig();
+// Vercel preview deployments share NODE_ENV=production but have no PayMongo keys:
+// they start, and only payment requests fail (503 PAYMENT_CONFIG).
+if (process.env.NODE_ENV === 'production' && process.env.VERCEL_ENV !== 'preview') getConfig();
 const router = express.Router();
 router.post('/paymongo', createPaymentWebhook({ getDb: () => getDataStore(), getConfig,
   report: issue => console.error('[PAYMENT WEBHOOK]', issue), notifier: createCustomerNotifier(), messages }));

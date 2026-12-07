@@ -4,12 +4,14 @@
 import http from 'k6/http';
 import { check } from 'k6';
 import { Counter } from 'k6/metrics';
-import { BASE_URL } from './config.js';
+import { BASE_URL, SUMMARY_TREND_STATS } from './config.js';
+import { summaryFiles } from './summary.js';
 
 const allowed = new Counter('requests_allowed');
 const blocked = new Counter('requests_blocked_429');
 
 export const options = {
+  summaryTrendStats: SUMMARY_TREND_STATS,
   scenarios: {
     burst: { executor: 'shared-iterations', vus: 10, iterations: 400, maxDuration: '50s' },
   },
@@ -26,4 +28,8 @@ export default function () {
   if (res.status === 200) allowed.add(1);
   if (res.status === 429) blocked.add(1);
   check(res, { 'status is 200 or 429': r => r.status === 200 || r.status === 429 });
+}
+
+export function handleSummary(data) {
+  return summaryFiles(data, `rate-limit${__ENV.PROFILE === 'live' ? '-live' : ''}`, 'Rate limit test');
 }

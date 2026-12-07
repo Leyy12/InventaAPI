@@ -59,6 +59,7 @@ export default function CustomerMaintenanceBoundary({ pathname, children, paymen
   // Keep payment confirmation/status and account security available. New
   // checkout creation remains blocked by the API's maintenance gate.
   if (pathname === '/dashboard/plan-billing' || pathname === '/dashboard/settings' || pathname === '/dashboard/privacy'
+    || pathname === '/dashboard/security'
     || pathname === '/dashboard/api-keys' || paymentRecovery) return children;
   if (policy.status === 'ready' && !policy.maintenance) return children;
   return <section className="glass-card rounded-xl border border-white/10 p-8 max-w-2xl mx-auto" aria-live="polite">

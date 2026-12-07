@@ -35,6 +35,57 @@ const VARIANT_TEXT_FIELDS = [
   'variantName', 'sku', 'expirationDate', 'image_url',
 ];
 
+// Where a product is sold. Each product may list up to MAX_PRODUCT_STORES stores:
+//   { store: 'SM Supermarket', branch: 'Makati', location: 'Makati City, Metro Manila',
+//     storeType: 'supermarket', stock: 120 }
+// store is required; the rest are optional. stock is that store's count, a whole number.
+export const STORE_TYPES = Object.freeze(['supermarket', 'convenience', 'pharmacy', 'hardware', 'membership']);
+export const STORE_TYPE_LABELS = Object.freeze({
+  supermarket: 'Supermarket', convenience: 'Convenience store', pharmacy: 'Pharmacy',
+  hardware: 'Hardware store', membership: 'Membership / warehouse store',
+});
+export const MAX_PRODUCT_STORES = 50;
+const STORE_TYPE_ALIASES = new Map([
+  ['supermarket', 'supermarket'], ['super market', 'supermarket'], ['hypermarket', 'supermarket'],
+  ['grocery', 'supermarket'], ['grocery store', 'supermarket'],
+  ['convenience', 'convenience'], ['convenience store', 'convenience'], ['minimart', 'convenience'],
+  ['mini mart', 'convenience'], ['mini-mart', 'convenience'], ['sari-sari', 'convenience'], ['sari-sari store', 'convenience'],
+  ['sari sari', 'convenience'], ['sari sari store', 'convenience'],
+  ['pharmacy', 'pharmacy'], ['drugstore', 'pharmacy'], ['drug store', 'pharmacy'],
+  ['hardware', 'hardware'], ['hardware store', 'hardware'], ['home improvement', 'hardware'],
+  ['membership', 'membership'], ['membership store', 'membership'], ['warehouse', 'membership'],
+  ['warehouse store', 'membership'], ['warehouse club', 'membership'], ['membership/warehouse', 'membership'],
+  ['membership / warehouse', 'membership'], ['membership/warehouse store', 'membership'], ['wholesale club', 'membership'],
+]);
+
+export function normalizeStoreType(value) {
+  if (typeof value !== 'string') return null;
+  const key = value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-US');
+  return key ? STORE_TYPE_ALIASES.get(key) || null : null;
+}
+
+// Lenient read of stored stores for output: entries without a store name, or with
+// an unknown store type or a bad stock value, keep only their valid parts or are skipped.
+export function projectStores(value) {
+  if (!Array.isArray(value)) return [];
+  const stores = [];
+  for (const entry of value.slice(0, MAX_PRODUCT_STORES)) {
+    if (!plainObject(entry)) continue;
+    const store = normalizeDisplayText(entry.store);
+    if (!store) continue;
+    const projected = { store };
+    const branch = normalizeDisplayText(entry.branch);
+    const location = normalizeDisplayText(entry.location);
+    const storeType = normalizeStoreType(entry.storeType);
+    if (branch) projected.branch = branch;
+    if (location) projected.location = location;
+    if (storeType) projected.storeType = storeType;
+    if (Number.isSafeInteger(entry.stock) && entry.stock >= 0) projected.stock = entry.stock;
+    stores.push(projected);
+  }
+  return stores;
+}
+
 function hasOwn(value, key) {
   return Object.prototype.hasOwnProperty.call(value, key);
 }
@@ -259,6 +310,7 @@ export function projectProduct(source, documentId = null) {
     id: documentId || firstText(source.id),
     name,
     brand: firstText(source.brand, attributes.brand),
+    stores: projectStores(source.stores),
     // Preserve the display value in API projections; identity normalization is
     // applied separately by identityKeysFromCanonical().
     sku: firstText(rootSku, baseVariant?.sku),

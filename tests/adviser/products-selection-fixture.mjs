@@ -42,6 +42,8 @@ export async function productsFixture({ trial = true, included = 0, count = 60, 
     '@/lib/products-service': { getBasePrice: () => 1, getBaseSize: () => 'each', hasNearExpiry: () => false },
     '@/lib/linked-product-selection': linked, '@/lib/product-filters': productFilters,
     '@/components/products/PaidKeyResultModal': () => null, '@/components/shared/AppDialog': { appConfirm: async () => true, appAlert: async () => {} },
+    // Sensitive requests may ask for the authenticator code again; here they are sent as is.
+    '@/lib/supabase-auth': { withRecentMfa: send => send() },
     '@/lib/api-keys': { apiKeyRequest: async (_user, path = '', init) => {
       if (init?.method) throw Error('Persisted mutations prohibited in selection fixture');
       keyCalls.push(path);

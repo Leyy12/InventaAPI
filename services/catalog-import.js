@@ -1,5 +1,5 @@
-import { comparisonText, normalizeSku, productIdentityKeys, projectProduct } from './product-contract.js';
-import { brandNameKey, catalogDigest, catalogError, validateCatalogProduct } from './catalog-contract.js';
+import { comparisonText, normalizeSku, productIdentityKeys, projectProduct, projectStores } from './product-contract.js';
+import { brandNameKey, catalogDigest, catalogError, mergeStoreLists, validateCatalogProduct } from './catalog-contract.js';
 
 // Preserve recognized legacy aliases. No filename/semantic guessing or manual map existed.
 const aliases = {
@@ -17,6 +17,13 @@ const aliases = {
   image_url: 'image_url', imageurl: 'image_url',
   // Column names of the admin panel's own catalog export.
   specs: 'size', flavors: 'flavor', sizes: 'size',
+  // Where the product is sold: one store per row (a product sold in three stores is
+  // three rows with the same SKU). A plain "stock" column is not a store's stock and
+  // stays ignored.
+  store: 'store', store_name: 'store', storename: 'store', retailer: 'store', outlet: 'store',
+  branch: 'branch', store_branch: 'branch', location: 'location', store_location: 'location', address: 'location',
+  store_type: 'storeType', storetype: 'storeType', outlet_type: 'storeType', channel: 'storeType',
+  store_stock: 'storeStock', branch_stock: 'storeStock', stock_on_hand: 'storeStock',
 };
 // A link to a web page (search results, a product page) is not a photo: it would show
 // as a broken image. Picture links usually end in .jpg/.png/.webp or have no page suffix.
@@ -96,6 +103,8 @@ export function planImportUpdate(existing, csv, { fillImageOnly = false } = {}) 
   }
   if (matches.length !== 1) throw catalogError(409, 'Matches an existing product but not exactly one of its variants; edit it by hand.');
   applyVariantChanges(matches[0], row, changes);
+  const stores = mergeStoreLists(projectStores(existing.stores), csv.stores, { overwrite: true, changes });
+  if (stores) input.stores = stores;
   if (!changes.length) return null;
   input.variants = variants;
   return { input, changes };
@@ -140,6 +149,8 @@ export function planImportMerge(existing, csv) {
     variants.push(variant); kind = 'append';
     changes.push(`adds ${[row.size, row.flavor].filter(Boolean).join(' ') || row.sku || 'a variant'}`);
   }
+  const stores = mergeStoreLists(projectStores(existing.stores), csv.stores, { overwrite: true, changes });
+  if (stores) input.stores = stores;
   if (!changes.length) return null;
   if (kind === 'append' || matches.length === 1) input.variants = variants;
   return { kind, input, changes };
@@ -188,8 +199,14 @@ export function previewCatalogImport(matrix, records, { merge = false, requireIm
       if (fields.name && !properProductName(name)) {
         throw catalogError(400, 'No proper product name (only a barcode, number or size); skipped.');
       }
+      const { store = '', branch = '', location = '', storeType = '', storeStock = '' } = fields;
+      if (!store && (branch || location || storeType || storeStock)) {
+        throw catalogError(400, 'Store details are filled in but the store name is blank.');
+      }
+      const stores = store ? [{ store, ...(branch ? { branch } : {}), ...(location ? { location } : {}),
+        ...(storeType ? { storeType } : {}), ...(storeStock ? { stock: storeStock.replace(/,/gu, '') } : {}) }] : undefined;
       row.product = validateCatalogProduct({ name, brand, category, segment, description, sku, image_url,
-        variants: [{ size, flavor, sku, expirationDate }] });
+        variants: [{ size, flavor, sku, expirationDate }], ...(stores ? { stores } : {}) });
       delete row.product.is_active; // Re-derived by the writer, never a client input.
       if (requireImage && !row.product.image_url) {
         row.status = 'NO_IMAGE';
@@ -242,6 +259,9 @@ export function previewCatalogImport(matrix, records, { merge = false, requireIm
   // Only earlier rows sharing an identity key or Brand + Name can affect a row,
   // so look those up by index and visit them in file order.
   const counted = row => row.product && row.status !== 'NO_IMAGE';
+  // The product a row writes to: an existing one, or the one an earlier (or this) row creates.
+  const targetOf = row => row.update?.productId ? `product:${row.update.productId}`
+    : row.appendTo?.row ? `row:${row.appendTo.row}` : row.status === 'NEW' ? `row:${row.row}` : null;
   const rowKeys = rows.map(row => counted(row) ? productIdentityKeys(row.product) : []);
   const rowGroups = rows.map(row => counted(row) ? brandNameKey(row.product) : null);
   const earlierByKey = new Map(), earlierByGroup = new Map();
@@ -253,8 +273,17 @@ export function previewCatalogImport(matrix, records, { merge = false, requireIm
     for (const j of [...candidates].sort((a, b) => a - b)) {
       const earlier = rows[j];
       if (rowKeys[j].some(key => keys.has(key))) {
+        const withoutStores = ({ stores: _stores, ...product }) => catalogDigest(product);
+        const storeRow = row.product.stores?.length && withoutStores(earlier.product) === withoutStores(row.product);
         if (catalogDigest(earlier.product) === catalogDigest(row.product) && earlier.status !== 'CONFLICT') {
           row.status = 'EXACT_EXISTING_MATCH'; row.reason = `Repeated canonical row ${earlier.row}; skipped.`;
+        } else if (storeRow && targetOf(row) && targetOf(row) === targetOf(earlier)) {
+          // Same product, another store: each row is applied on top of the last.
+        } else if (storeRow && row.status === 'NEW' && targetOf(earlier)?.startsWith('row:')) {
+          // Same new product, another store: added to the product the earlier row creates.
+          const root = earlier.appendTo?.row ? earlier.appendTo : { row: earlier.row };
+          row.status = 'UPDATE'; row.appendTo = root;
+          row.reason = `adds store ${row.product.stores[0].store}${row.product.stores[0].branch ? ` (${row.product.stores[0].branch})` : ''} to the product from row ${root.row}`;
         } else {
           row.status = earlier.status = 'CONFLICT';
           row.reason = earlier.reason = `Conflicting within-file canonical rows ${earlier.row} and ${row.row}; neither will be written.`;

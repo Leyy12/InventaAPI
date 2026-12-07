@@ -197,7 +197,7 @@ test('Customer API Keys no longer exposes replacement, without changing the back
   const backend = readFileSync(new URL('../../../routes/apikeys.js', import.meta.url), 'utf8');
   assert.doesNotMatch(page, /Replace API Key|replaceKey|OneTimeReplacement|replacement\.secret/u);
   assert.match(page, /method: "DELETE"/u);
-  assert.match(backend, /router\.post\('\/:id\/replace', handlers\.replace\)/u);
+  assert.match(backend, /router\.post\('\/:id\/replace', (?:allowFields\(\[\]\), )?(?:recentMfa, )?handlers\.replace\)/u);
 });
 test('scheduled job is UTC, paged, index-light and not entitlement authority', () => {
   const source = readFileSync(new URL('../../../services/scheduled-jobs.js', import.meta.url), 'utf8');

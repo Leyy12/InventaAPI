@@ -8,6 +8,8 @@ import { createAdminKeyInventoryHandler } from '../services/admin-key-inventory.
 import { verifyAuthToken, requireAdmin } from '../middleware/auth.js';
 import { createSystemSettingsHandlers } from '../services/system-settings.js';
 import { createRequire } from 'node:module';
+import { allowFields } from '../services/response-format.js';
+import { createAdminUsageHandler } from '../services/usage-metrics.js';
 
 const router = express.Router();
 const systemSettings = createSystemSettingsHandlers({ getDb: () => getDataStore(),
@@ -18,14 +20,17 @@ router.get('/system/settings', systemSettings.read);
 router.patch('/system/settings', systemSettings.save);
 router.get('/system/information', systemSettings.information);
 router.get('/system/backup', systemSettings.backup);
-router.post('/system/restore', systemSettings.restore);
+router.post('/system/restore', allowFields(['backup']), systemSettings.restore);
 router.get('/api-keys/inventory', createAdminKeyInventoryHandler({ getDb: () => getDataStore(),
   verifyIdToken: (token, revoked) => getAuth().verifyIdToken(token, revoked), documentId: FieldPath.documentId() }));
 router.get('/traffic', createAdminTrafficHandler({ getDb: () => getDataStore(),
   verifyIdToken: (token, revoked) => getAuth().verifyIdToken(token, revoked), documentId: FieldPath.documentId() }));
-router.post('/entitlements', createAdminEntitlements({ getDb: () => getDataStore(),
+router.post('/entitlements', allowFields(['ids']), createAdminEntitlements({ getDb: () => getDataStore(),
   monthlyCutoverAt: process.env.FREE_MONTHLY_QUOTA_CUTOVER_AT,
   verifyIdToken: (token, revoked) => getAuth().verifyIdToken(token, revoked) }));
+
+// Request counts of every account (api_usage_daily), for Admin → API Usage.
+router.get('/usage', verifyAuthToken, requireAdmin, createAdminUsageHandler({ getDb: () => getDataStore() }));
 
 
 /**

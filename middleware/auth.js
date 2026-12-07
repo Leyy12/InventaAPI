@@ -25,6 +25,8 @@ export const verifyAuthToken = async (req, res, next) => {
         req.authUser = decodedToken;
         next();
     } catch (error) {
+        if (error?.code === 'auth/mfa-required') return res.status(401).json({ code: 'mfa-required', error: error.message });
+        if (error?.code === 'auth/mfa-enrollment-required') return res.status(403).json({ code: 'mfa-enrollment-required', error: error.message });
         console.error("[Auth] Token verification failed:", error);
         return res.status(403).json({ error: "Invalid or expired session. Please sign in again." });
     }

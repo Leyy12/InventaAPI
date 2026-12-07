@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { signInWithEmailAndPassword, signOut } from "@/lib/supabase-auth";
+import { signInWithEmailAndPassword, signOut, type User } from "@/lib/supabase-auth";
+import MfaCodeStep from "./MfaCodeStep";
 import { doc, getDocFromServer } from "@/lib/data/data-client";
 import { auth, db } from "@/lib/supabase/config";
 import { useRouter } from "next/navigation";
@@ -34,6 +35,8 @@ export default function LoginForm({ onComplete, onStart, pendingPlan, onOpenSubs
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [forgotMode, setForgotMode] = useState(false);
+  // Password accepted; waiting for the authenticator (two-factor) code.
+  const [mfaStep, setMfaStep] = useState(false);
   // Password reset: the address a code was requested for ("" while choosing it).
   const [resetSentTo, setResetSentTo] = useState("");
   const [resetCode, setResetCode] = useState("");
@@ -78,11 +81,26 @@ export default function LoginForm({ onComplete, onStart, pendingPlan, onOpenSubs
     setError("");
     setSuccess("");
 
+    let user: User;
     try {
       // 1. Sign in with Supabase Auth
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
-      const user = userCredential.user;
+      user = (await signInWithEmailAndPassword(auth, email, password)).user;
+    } catch (err: unknown) {
+      if (err && typeof err === 'object' && 'code' in err && err.code === 'auth/multi-factor-auth-required') {
+        // Two-factor sign-in is on: ask for the authenticator code before anything else.
+        setPassword(""); setMfaStep(true); setLoading(false);
+        return;
+      }
+      showLoginError(err);
+      return;
+    }
+    await continueLogin(user);
+  };
 
+  // After the password (and, when it is on, the two-factor code) was accepted.
+  const continueLogin = async (user: User, notice = "") => {
+    setLoading(true);
+    try {
       console.log("[LOGIN] User authenticated:", user.email);
 
       // 2. Get the user's role from their profile
@@ -185,6 +203,17 @@ export default function LoginForm({ onComplete, onStart, pendingPlan, onOpenSubs
         return;
       }
 
+      if (notice) {
+        // A recovery code was used: two-factor sign-in is now off; say so before leaving.
+        setSuccess(notice);
+        setTimeout(() => {
+          if (auth.currentUser !== user) return;
+          onComplete();
+          router.push("/dashboard/security");
+        }, 2500);
+        return;
+      }
+
       // Plain login path (no paid upgrade intent, or Free plan CTA).
       // Always redirect straight to the dashboard. The dashboard's own route
       // guards handle any further onboarding or access-denied state.
@@ -197,47 +226,51 @@ export default function LoginForm({ onComplete, onStart, pendingPlan, onOpenSubs
         router.push("/dashboard");
       }, 600);
     } catch (err: unknown) {
-      console.error("[LOGIN] Error:", err);
-
-      let errorMessage = "An error occurred during login. Please try again.";
-
-      if (err && typeof err === 'object' && 'code' in err) {
-        const authError = err as { code: string; message: string };
-
-        switch (authError.code) {
-          case 'auth/wrong-password':
-            errorMessage = "❌ Incorrect password. Please check your password and try again.";
-            break;
-          case 'auth/user-not-found':
-            errorMessage = "❌ No account found with this email address. Please sign up first.";
-            break;
-          case 'auth/invalid-email':
-            errorMessage = "❌ Invalid email format. Please enter a valid email address.";
-            break;
-          case 'auth/user-disabled':
-            errorMessage = "❌ This account has been disabled. Please contact support.";
-            break;
-          case 'auth/too-many-requests':
-            errorMessage = "❌ Too many failed login attempts. Please try again later.";
-            break;
-          case 'auth/network-request-failed':
-            errorMessage = "❌ Network error. Please check your internet connection.";
-            break;
-          case 'auth/invalid-credential':
-            errorMessage = "❌ Invalid email or password. Please check your credentials.";
-            break;
-          default:
-            errorMessage = `❌ Login failed: ${authError.code}`;
-        }
-      }
-
-      setError(errorMessage);
-      setLoading(false);
-
-      setTimeout(() => {
-        setError("");
-      }, 5000);
+      showLoginError(err);
     }
+  };
+
+  const showLoginError = (err: unknown) => {
+    console.error("[LOGIN] Error:", err);
+
+    let errorMessage = "An error occurred during login. Please try again.";
+
+    if (err && typeof err === 'object' && 'code' in err) {
+      const authError = err as { code: string; message: string };
+
+      switch (authError.code) {
+        case 'auth/wrong-password':
+          errorMessage = "❌ Incorrect password. Please check your password and try again.";
+          break;
+        case 'auth/user-not-found':
+          errorMessage = "❌ No account found with this email address. Please sign up first.";
+          break;
+        case 'auth/invalid-email':
+          errorMessage = "❌ Invalid email format. Please enter a valid email address.";
+          break;
+        case 'auth/user-disabled':
+          errorMessage = "❌ This account has been disabled. Please contact support.";
+          break;
+        case 'auth/too-many-requests':
+          errorMessage = "❌ Too many failed login attempts. Please try again later.";
+          break;
+        case 'auth/network-request-failed':
+          errorMessage = "❌ Network error. Please check your internet connection.";
+          break;
+        case 'auth/invalid-credential':
+          errorMessage = "❌ Invalid email or password. Please check your credentials.";
+          break;
+        default:
+          errorMessage = `❌ Login failed: ${authError.code}`;
+      }
+    }
+
+    setError(errorMessage);
+    setLoading(false);
+
+    setTimeout(() => {
+      setError("");
+    }, 5000);
   };
 
   const sendResetCode = async (target: string) => {
@@ -357,7 +390,19 @@ export default function LoginForm({ onComplete, onStart, pendingPlan, onOpenSubs
           </div>
         )}
 
-        {!forgotMode && (
+        {!forgotMode && mfaStep && (
+          <MfaCodeStep
+            onVerified={(verifiedUser, recovered) => {
+              setMfaStep(false);
+              return continueLogin(verifiedUser, recovered
+                ? "Signed in with a recovery code. Two-factor authentication is now off: set it up again in Security."
+                : "");
+            }}
+            onCancel={() => { setMfaStep(false); setError(""); }}
+          />
+        )}
+
+        {!forgotMode && !mfaStep && (
         <form onSubmit={handleLogin} className="space-y-3">
           <div className="space-y-1.5">
             <label htmlFor="email" className="text-sm font-medium text-slate-300 ml-1">Email Address</label>
