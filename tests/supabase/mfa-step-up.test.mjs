@@ -132,6 +132,6 @@ test('both apps send these requests through the code dialog', () => {
   assert.equal(read('dashboard/src/components/auth/MfaReconfirmDialog.tsx'), read('admin-panel/src/components/auth/MfaReconfirmDialog.tsx'));
   assert.match(read('dashboard/src/lib/api-keys.ts'), /withRecentMfa\(/u);
   assert.match(read('dashboard/src/app/dashboard/products/page.tsx'), /withRecentMfa\(async \(\) => fetch\(`\$\{API_URL\}\/api\/v1\/api-keys\/generate`/u);
-  assert.match(read('dashboard/src/components/subscription/SubscriptionModal.tsx'), /withRecentMfa\(async \(\) => fetch\(`\$\{API_BASE\}\/api\/v1\/checkout\/create-gcash`/u);
+  assert.match(read('dashboard/src/components/subscription/SubscriptionModal.tsx'), /withRecentMfa\(async \(\) => \{\s*const token = await user\.getIdToken\(\);\s*return fetch\(`\$\{API_BASE\}\/api\/v1\/checkout\/create-gcash`/u);
   assert.match(read('dashboard/src/app/dashboard/privacy/page.tsx'), /withRecentMfa\(async \(\) => fetch\(`\$\{base\}\/api\/v1\/account\/deletion`/u);
 });
