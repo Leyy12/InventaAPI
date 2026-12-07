@@ -10,7 +10,7 @@ import AdminNavbar from "./AdminNavbar";
 export default function AdminLayoutWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, adminUser, loading, authStatus, logoutError, logoutBusy, logout, retryVerification } = useAdminAuth();
+  const { user, adminUser, loading, authStatus, logoutError, logoutBusy, logout, retryVerification, mfaPending } = useAdminAuth();
   const role = user ? profileRole(adminUser) : null;
   const screen = authScreen(authStatus);
   const destination = navigationDecision({ app: 'admin', path: pathname, initializing: screen !== 'ready', role });
@@ -32,9 +32,11 @@ export default function AdminLayoutWrapper({ children }: { children: React.React
   // If public route (e.g., /login), render children without layout chrome
   if (isPublicRoute) {
     return <>
-      {(authStatus === 'denied' || authStatus === 'invalid') && <p role="alert">
-        {authStatus === 'invalid' ? 'Your session ended. Please sign in again.' : 'Admin access is unavailable. Sign out or contact support.'}
-        <button disabled={logoutBusy} onClick={() => { void logout(); }}>Sign out</button></p>}
+      {/* While the login page asks for the sign-in code, the account is not "denied" yet. */}
+      {(authStatus === 'invalid' || (authStatus === 'denied' && !mfaPending)) && <p role="alert"
+        className="fixed top-0 inset-x-0 z-50 flex items-center justify-center gap-3 bg-red-950/90 px-4 py-2 text-sm text-red-100">
+        {authStatus === 'invalid' ? 'Your session ended. Please sign in again.' : 'This account does not have admin access.'}
+        <button className="underline font-medium" disabled={logoutBusy} onClick={() => { void logout(); }}>Sign out</button></p>}
       {logoutNotice}{children}</>;
   }
 
