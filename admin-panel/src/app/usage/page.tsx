@@ -67,13 +67,13 @@ function DailyChart({ rows }: { rows: DayRow[] }) {
           {rows.map((row, i) => <span key={row.day} className="flex-1 overflow-visible whitespace-nowrap text-center">{i % every === 0 ? dayLabel(row.day) : ""}</span>)}
         </div>
         {active && hover !== null && (
-          <div className="pointer-events-none absolute -top-2 z-10 w-48 -translate-x-1/2 -translate-y-full rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs shadow-xl"
+          <div className="pointer-events-none absolute top-1 z-10 w-48 -translate-x-1/2 rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs shadow-xl"
             style={{ left: `${Math.min(88, Math.max(12, ((hover + 0.5) / rows.length) * 100))}%` }}>
             <p className="font-semibold text-white">{dayLabel(active.day, { weekday: "short", month: "short", day: "numeric" })}</p>
-            <p className="mt-1 text-slate-300">{fmt(active.total)} requests</p>
+            <p className="mt-1 text-slate-300">{fmt(active.total)} request{active.total === 1 ? "" : "s"}</p>
             <p className="text-slate-400">{fmt(active.success)} successful</p>
             <p className="text-slate-400">{fmt(active.clientErrors)} refused / client errors</p>
-            <p className="text-slate-400">{fmt(active.serverErrors)} server errors</p>
+            <p className="text-slate-400">{fmt(active.serverErrors)} server error{active.serverErrors === 1 ? "" : "s"}</p>
           </div>
         )}
       </div>
@@ -141,7 +141,7 @@ export default function AdminUsagePage() {
     const Icon = sort.desc ? ArrowDown : ArrowUp;
     return <th scope="col" aria-sort={on ? (sort.desc ? "descending" : "ascending") : "none"} className={`px-4 py-3 font-semibold ${right ? "text-right" : "text-left"}`}>
       <button type="button" onClick={() => setSort(current => ({ key, desc: current.key === key ? !current.desc : key !== "account" }))}
-        className={`inline-flex items-center gap-1 hover:text-slate-200 ${on ? "text-slate-200" : ""}`}>
+        className={`inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-200 ${on ? "text-slate-200" : ""}`}>
         {label}{on && <Icon className="h-3 w-3" aria-hidden="true" />}
       </button>
     </th>;

@@ -69,10 +69,10 @@ function DailyChart({ rows }: { rows: DayRow[] }) {
           <div className="pointer-events-none absolute -top-2 z-10 w-44 -translate-x-1/2 -translate-y-full rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs shadow-xl"
             style={{ left: `${((hover + 0.5) / rows.length) * 100}%` }}>
             <p className="font-semibold text-white">{dayLabel(active.day, { weekday: "short", month: "short", day: "numeric" })}</p>
-            <p className="mt-1 text-slate-300">{fmt(active.total)} requests</p>
+            <p className="mt-1 text-slate-300">{fmt(active.total)} request{active.total === 1 ? "" : "s"}</p>
             <p className="text-slate-400">{fmt(active.success)} successful</p>
             <p className="text-slate-400">{fmt(active.clientErrors)} refused / client errors</p>
-            <p className="text-slate-400">{fmt(active.serverErrors)} server errors</p>
+            <p className="text-slate-400">{fmt(active.serverErrors)} server error{active.serverErrors === 1 ? "" : "s"}</p>
           </div>
         )}
       </div>
