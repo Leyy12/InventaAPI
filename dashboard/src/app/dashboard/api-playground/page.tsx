@@ -36,7 +36,11 @@ export default function ApiPlaygroundPage() {
   const [queryParams, setQueryParams] = useState({
     q: "",
     perPage: "50",
-    page: "1"
+    page: "1",
+    segment: "",
+    brand: "",
+    store: "",
+    store_type: "",
   });
   
   const [response, setResponse] = useState<ApiResponse | null>(null);
@@ -50,8 +54,10 @@ export default function ApiPlaygroundPage() {
     const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5002";
     const url = new URL(`${baseUrl}${endpoint}`);
     
+    // The catalog takes every filter; the brand and store lists take only segment.
+    const lists = endpoint === "/daas/v1/brands" || endpoint === "/daas/v1/stores";
     Object.entries(queryParams).forEach(([key, value]) => {
-      if (endpoint === "/daas/v1/catalog" && value) {
+      if (value && (endpoint === "/daas/v1/catalog" || (lists && key === "segment"))) {
         url.searchParams.append(key, value);
       }
     });
@@ -218,6 +224,8 @@ export default function ApiPlaygroundPage() {
                 className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-3 text-sm text-slate-200 focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 transition-all"
               >
                 <option value="/daas/v1/catalog">GET /daas/v1/catalog (Product Catalog)</option>
+                <option value="/daas/v1/brands">GET /daas/v1/brands (Brands in your catalog)</option>
+                <option value="/daas/v1/stores">GET /daas/v1/stores (Stores in your catalog)</option>
                 <option value="/daas/v1/sales-feed">GET /daas/v1/sales-feed (Paid Sales Analytics)</option>
                 <option value="/daas/v1/health">GET /daas/v1/health (Health Check)</option>
               </select>
@@ -239,7 +247,39 @@ export default function ApiPlaygroundPage() {
                   onChange={e => setQueryParams({ ...queryParams, [field]: e.target.value })}
                   className="block w-full bg-slate-900 border border-slate-700 rounded-lg p-2" />
               </label>)}
+              <label className="block text-sm text-slate-300">
+                Brand (exact name, any case)
+                <input type="text" value={queryParams.brand} placeholder="e.g. Nestlé" onChange={e => setQueryParams({ ...queryParams, brand: e.target.value })}
+                  className="block w-full bg-slate-900 border border-slate-700 rounded-lg p-2" />
+              </label>
+              <label className="block text-sm text-slate-300">
+                Store (exact name, any case)
+                <input type="text" value={queryParams.store} placeholder="e.g. SM Supermarket" onChange={e => setQueryParams({ ...queryParams, store: e.target.value })}
+                  className="block w-full bg-slate-900 border border-slate-700 rounded-lg p-2" />
+              </label>
+              <label className="block text-sm text-slate-300">
+                Store type
+                <select value={queryParams.store_type} onChange={e => setQueryParams({ ...queryParams, store_type: e.target.value })}
+                  className="block w-full bg-slate-900 border border-slate-700 rounded-lg p-2">
+                  <option value="">Any</option>
+                  <option value="supermarket">Supermarket</option>
+                  <option value="convenience">Convenience store</option>
+                  <option value="pharmacy">Pharmacy</option>
+                  <option value="hardware">Hardware store</option>
+                  <option value="membership">Membership / warehouse store</option>
+                </select>
+              </label>
             </div>}
+            {!previewMode && ["/daas/v1/catalog", "/daas/v1/brands", "/daas/v1/stores"].includes(endpoint) && <label className="mt-3 block text-sm text-slate-300">
+              Segment
+              <select value={queryParams.segment} onChange={e => setQueryParams({ ...queryParams, segment: e.target.value })}
+                className="block w-full bg-slate-900 border border-slate-700 rounded-lg p-2">
+                <option value="">All my segments</option>
+                <option value="Grocery">Grocery</option>
+                <option value="Pharmacy">Pharmacy</option>
+                <option value="Hardware">Hardware</option>
+              </select>
+            </label>}
 
             {/* Execute Button */}
             <button

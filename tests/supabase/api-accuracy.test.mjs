@@ -24,7 +24,9 @@ const products = Array.from({ length: 30 }, (_, i) => {
     price: 10 + i + v, stock: 7 * i + v,
   })).map(v => JSON.parse(JSON.stringify(v)));
   return { id: `acc-p${String(i).padStart(2, '0')}`, data: { name: `Accuracy Product ${i}`, segment, category: CATEGORY[segment],
-    description: `Description ${i}`, tags: [`tag${i % 4}`], status: 'active', price: 10 + i, stock: 7 * i, variants } };
+    description: `Description ${i}`, tags: [`tag${i % 4}`], status: 'active', price: 10 + i, stock: 7 * i, variants,
+    brand: `Brand ${i % 5}`, stores: i % 4 === 3 ? [] : [{ store: `Store ${i % 3}`, branch: `Branch ${i % 2}`, storeType: ['supermarket', 'pharmacy', 'hardware'][i % 3], stock: 3 * i },
+      ...(i % 2 ? [{ store: 'S&R', location: 'Taguig', storeType: 'membership', stock: i }] : [])] } };
 });
 const hidden = [
   { id: 'acc-archived', data: { ...products[0].data, name: 'Archived', status: 'archived' } },
@@ -122,12 +124,12 @@ function expected(id, selection = null) {
   const data = stored[id];
   const pick = variant => !selection || selection.includes(`${variant.flavor || ''}|${variant.size || ''}`);
   const variants = data.variants.filter(pick).map(variant => Object.fromEntries(Object.entries(variant).filter(([k]) => !PRICE_FIELDS.includes(k))));
-  return { id, name: data.name, segment: data.segment, category: data.category, description: data.description, tags: data.tags,
+  return { id, name: data.name, brand: data.brand, stores: data.stores, segment: data.segment, category: data.category, description: data.description, tags: data.tags,
     sku: variants[0]?.sku ?? null, size: variants[0]?.size ?? null, variants };
 }
 function compareProduct(product, want) {
   let ok = true;
-  for (const field of ['id', 'name', 'segment', 'category', 'description', 'tags', 'sku', 'size', 'variants']) {
+  for (const field of ['id', 'name', 'brand', 'stores', 'segment', 'category', 'description', 'tags', 'sku', 'size', 'variants']) {
     ok = check(`${want.id}.${field}`, same(product[field], want[field]), `got ${JSON.stringify(product[field])}, stored ${JSON.stringify(want[field])}`) && ok;
   }
   const leaked = PRICE_FIELDS.filter(f => f in product || product.variants?.some(v => f in v));

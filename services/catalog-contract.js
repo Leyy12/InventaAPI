@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { comparisonText, normalizeDisplayText, normalizeSegment, normalizeSku, productIdentityKeys, projectProduct, withoutPrices } from './product-contract.js';
+import { comparisonText, normalizeDisplayText, normalizeSegment, normalizeSku, normalizeStoreType, productIdentityKeys, projectProduct, withoutPrices,
+  MAX_PRODUCT_STORES, STORE_TYPES } from './product-contract.js';
 import { normalizeProductImageUrl, submissionError } from './product-submission-contract.js';
 
 export const catalogError = (status, message) => submissionError(status, message);
@@ -98,9 +99,75 @@ function safePayload(value, depth = 0) {
   throw catalogError(400, 'Invalid variant payload.');
 }
 
+// Where the product is sold (see STORE_TYPES in product-contract.js). Strict: an
+// unknown field or store type, a bad stock value or the same store and branch twice
+// is refused with a message that says which entry is wrong.
+export function validateStores(value) {
+  if (!Array.isArray(value)) throw catalogError(400, 'stores must be a list.');
+  if (value.length > MAX_PRODUCT_STORES) throw catalogError(400, `A product can list at most ${MAX_PRODUCT_STORES} stores.`);
+  const seen = new Set();
+  return value.map((entry, index) => {
+    const at = `Store ${index + 1}`;
+    if (!plainObject(entry)) throw catalogError(400, `${at} is not valid.`);
+    const unknown = Object.keys(entry).filter(key => !['store', 'branch', 'location', 'storeType', 'stock'].includes(key));
+    if (unknown.length) throw catalogError(400, `${at}: unknown field ${unknown[0]}. Use store, branch, location, storeType and stock.`);
+    const result = { store: text(entry.store ?? '', `${at} name`, 120, true) };
+    const branch = entry.branch === undefined ? '' : text(entry.branch, `${at} branch`, 120);
+    const location = entry.location === undefined ? '' : text(entry.location, `${at} location`, 200);
+    if (branch) result.branch = branch;
+    if (location) result.location = location;
+    if (entry.storeType !== undefined && entry.storeType !== '') {
+      const storeType = normalizeStoreType(entry.storeType);
+      if (!storeType) throw catalogError(400, `${at}: store type must be one of ${STORE_TYPES.join(', ')}.`);
+      result.storeType = storeType;
+    }
+    if (entry.stock !== undefined && entry.stock !== '') {
+      const stock = typeof entry.stock === 'string' && /^\d{1,9}$/u.test(entry.stock.trim()) ? Number(entry.stock.trim()) : entry.stock;
+      if (!Number.isSafeInteger(stock) || stock < 0) throw catalogError(400, `${at}: stock must be a whole number of 0 or more.`);
+      result.stock = stock;
+    }
+    const key = `${comparisonText(result.store)}|${comparisonText(result.branch)}`;
+    if (seen.has(key)) throw catalogError(400, `${at}: ${result.store}${result.branch ? ` (${result.branch})` : ''} is listed twice.`);
+    seen.add(key);
+    return result;
+  });
+}
+
+// Combines two store lists, matching entries by store + branch (ignoring case).
+//   overwrite: the incoming values replace the existing ones (CSV import); otherwise
+//   they only fill fields the existing entry lacks (merging duplicate products).
+// A blank incoming value never clears anything. `changes` collects readable lines.
+// Returns the combined list, or null when nothing changed.
+export function mergeStoreLists(existing, incoming, { overwrite = false, changes = [] } = {}) {
+  const stores = (Array.isArray(existing) ? existing : []).map(entry => ({ ...entry }));
+  const keyOf = entry => `${comparisonText(entry.store)}|${comparisonText(entry.branch)}`;
+  const label = entry => `${entry.store}${entry.branch ? ` (${entry.branch})` : ''}`;
+  let changed = false;
+  for (const entry of Array.isArray(incoming) ? incoming : []) {
+    if (!entry?.store) continue;
+    const target = stores.find(item => keyOf(item) === keyOf(entry));
+    if (!target) {
+      stores.push({ ...entry });
+      changes.push(`adds store ${label(entry)}`);
+      changed = true;
+      continue;
+    }
+    for (const field of ['location', 'storeType', 'stock']) {
+      const value = entry[field];
+      if (value === undefined || value === '' || value === target[field]) continue;
+      if (!overwrite && target[field] !== undefined && target[field] !== '') continue;
+      changes.push(`${label(target)} ${field}: ${target[field] ?? 'none'} → ${value}`);
+      target[field] = value;
+      changed = true;
+    }
+  }
+  if (stores.length > MAX_PRODUCT_STORES) throw catalogError(409, `A product can list at most ${MAX_PRODUCT_STORES} stores.`);
+  return changed ? stores : null;
+}
+
 // Canonical identity remains exclusively productIdentityKeys from Phase 1.
 export function validateCatalogProduct(input, previous = null) {
-  onlyFields(input, ['name', 'brand', 'segment', 'category', 'description', 'sku', 'variants', 'image_url', 'image_asset_id', 'status']);
+  onlyFields(input, ['name', 'brand', 'segment', 'category', 'description', 'sku', 'variants', 'image_url', 'image_asset_id', 'status', 'stores']);
   if (Object.values(input).some(value => value === null || value === undefined)) throw catalogError(400, 'Product fields cannot be null or undefined.');
   const old = previous ? projectProduct(previous) : null;
   const result = {};
@@ -121,6 +188,7 @@ export function validateCatalogProduct(input, previous = null) {
   result.status = input.status ?? previous?.status ?? 'Active';
   if (!['Active', 'Archived', 'Inactive'].includes(result.status)) throw catalogError(400, 'Invalid product status.');
   result.is_active = result.status === 'Active';
+  if (Object.hasOwn(input, 'stores')) result.stores = validateStores(input.stores);
   const variants = input.variants ?? previous?.variants ?? old?.variantPayloads;
   if (!Array.isArray(variants) || !variants.length || variants.length > 50) throw catalogError(400, 'Provide 1–50 variants.');
   result.variants = variants.map(variant => {

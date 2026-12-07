@@ -1,11 +1,11 @@
 import express from 'express';
 import { getDataStore } from '../database/data-store.js';
 import { requirePaidSubscription, enforceRequestLimit } from '../middleware/planGate.js';
-import { authorizedProductIds, formatDaaSProduct, resolveCurrentCatalogProducts } from '../services/daas-catalog.js';
+import { authorizedProductIds, formatDaaSProduct, resolveCurrentCatalogProducts, filterCatalogProducts, catalogBrands, catalogStores } from '../services/daas-catalog.js';
 import { createDaaSSecurity } from '../services/daas-security.js';
 import { createDaaSIntelligenceHandlers } from '../services/customer-intelligence-handlers.js';
 import { createRepeatGuard } from '../services/daas-repeat-guard.js';
-import { normalizeSegment } from '../services/product-contract.js';
+import { normalizeSegment, normalizeStoreType, STORE_TYPES } from '../services/product-contract.js';
 import { chargeMonthlyProducts } from '../services/paid-monthly-quota.js';
 import { identifyConsumer, recordConsumer, consumerBlockedError, CONSUMER_COLLECTION } from '../services/api-consumers.js';
 import { getSecurityAlerts } from '../services/security-alerts.js';
@@ -95,8 +95,20 @@ function validateCatalogQuery(req, res, next) {
     if (segment !== undefined && String(segment).trim() && !normalizeSegment(String(segment))) {
         return sendSecurityError(res, new ApiSecurityError(400, 'INVALID_SEGMENT', 'segment must be Grocery, Pharmacy or Hardware.'));
     }
+    for (const name of ['brand', 'store']) {
+        const value = first(name);
+        if (value !== undefined && (String(value).length > 120 || /[\u0000-\u001f\u007f]/u.test(String(value)))) {
+            return sendSecurityError(res, new ApiSecurityError(400, `INVALID_${name.toUpperCase()}`, `${name} must be a name of at most 120 characters.`));
+        }
+    }
+    const storeType = first('store_type');
+    if (storeType !== undefined && String(storeType).trim() && !normalizeStoreType(String(storeType))) {
+        return sendSecurityError(res, new ApiSecurityError(400, 'INVALID_STORE_TYPE', `store_type must be one of ${STORE_TYPES.join(', ')}.`));
+    }
     return next();
 }
+// The first value of a query parameter, as text ('' when absent).
+const queryText = (req, name) => String((Array.isArray(req.query[name]) ? req.query[name][0] : req.query[name]) ?? '').trim();
 
 router.get('/catalog', repeatGuard, authenticateApiKey, validateCatalogQuery, enforceRequestLimit, detectConsumer, async (req, res) => {
     try {
@@ -173,6 +185,8 @@ router.get('/catalog', repeatGuard, authenticateApiKey, validateCatalogQuery, en
             const wanted = normalizeSegment(String(rawSegment));
             products = products.filter(product => wanted && normalizeSegment(product.segment) === wanted);
         }
+        // Optional ?brand=, ?store=, ?store_type= (checked in validateCatalogQuery).
+        products = filterCatalogProducts(products, { brand: queryText(req, 'brand'), store: queryText(req, 'store'), storeType: queryText(req, 'store_type') });
 
         if (searchQuery.trim()) {
             // If no products found after search, return actionable metadata
@@ -392,6 +406,39 @@ router.get('/catalog', repeatGuard, authenticateApiKey, validateCatalogQuery, en
         });
     }
 });
+
+// GET /daas/v1/brands and /daas/v1/stores: the brands and stores in this key's
+// catalog (the same products /catalog would send), with how many products each has.
+// Counted as a request; no products are sent, so no monthly product allowance is used.
+function catalogListHandler(endpoint, list, field) {
+    return async (req, res) => {
+        try {
+            const segment = normalizeSegment(queryText(req, 'segment'));
+            const { products } = await resolveCurrentCatalogProducts({
+                apiKeyData: req.apiKeyData, userData: req.userPlanData,
+                loadProductById: async productId => {
+                    const doc = await getDb().collection('products').doc(productId).get();
+                    return doc.exists ? doc.data() : null;
+                },
+            });
+            const items = list(segment ? products.filter(product => product.segment === segment) : products);
+            getDb().collection('api_telemetry').add({ apiKeyId: req.apiKeyData.id, userId: req.apiKeyData.userId, keyName: req.apiKeyData.name,
+                endpoint, method: 'GET', ...consumerTelemetry(req), statusCode: 200, success: true,
+                latencyMs: Date.now() - (req.startTime || Date.now()), timestamp: new Date() }).catch(console.error);
+            return res.json({ status: 'success', meta: { count: items.length, segment: segment || null }, [field]: items });
+        } catch (error) {
+            console.error(`[DaaS ${endpoint}] Error:`, error);
+            return res.status(500).json({ code: 'INTERNAL_ERROR', message: `Failed to list ${field}.` });
+        }
+    };
+}
+const listQuery = (req, res, next) => {
+    const unknown = Object.keys(req.query || {}).filter(key => key !== 'segment');
+    if (unknown.length) return sendSecurityError(res, new ApiSecurityError(400, 'UNKNOWN_FIELD', `Unknown query parameter: ${unknown.join(', ')}. Only segment is accepted.`));
+    return validateCatalogQuery(req, res, next);
+};
+router.get('/brands', repeatGuard, authenticateApiKey, listQuery, enforceRequestLimit, detectConsumer, catalogListHandler('/brands', catalogBrands, 'brands'));
+router.get('/stores', repeatGuard, authenticateApiKey, listQuery, enforceRequestLimit, detectConsumer, catalogListHandler('/stores', catalogStores, 'stores'));
 
 // Authenticated integrations submit completed sales; the same account quota,
 // IP limiter, key ownership, and segment rules apply as to catalog requests.

@@ -5,6 +5,7 @@ import ProductImageField from '@/components/products/ProductImageField';
 import { appAlert, appConfirm } from '@/components/shared/AppDialog';
 import VariantPhotoCell, { clearVariantPhoto, pickVariantPhoto, withUploadedVariantPhotos, type VariantPhotoFields } from '@/components/products/VariantPhotoCell';
 import { uploadProductImage, type MediaUpload } from '@/lib/product-media-client';
+import { StoresEditor, STORE_TYPES, storesPayload, toStoreRows, type ProductStore, type StoreRow } from '@/components/products/StoresEditor';
 
 import { useState, useEffect, useMemo, useId, useRef } from "react";
 import {
@@ -83,6 +84,7 @@ export interface Product {
   updatedAt?: any;
   variants?: ProductVariant[];
   sku?: string;
+  stores?: ProductStore[];
   attributes?: { brand?: string; flavor?: string; size?: string; variant?: string };
 }
 
@@ -356,6 +358,33 @@ function ViewModal({ product, onClose }: { product: Product; onClose: () => void
               </div>
             </div>
           )}
+
+          {/* Stores */}
+          {product.stores && product.stores.length > 0 && (
+            <div>
+              <p className="text-[10px] text-slate-500 uppercase tracking-wider mb-2">Sold at ({product.stores.length})</p>
+              <div className="rounded-lg overflow-x-auto border border-slate-800">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-800/70">
+                    <tr>{["Store", "Branch", "Location", "Type", "Stock"].map(h => (
+                      <th key={h} className={`px-3 py-2 text-slate-500 font-semibold uppercase tracking-wider ${h === "Stock" ? "text-right" : "text-left"}`}>{h}</th>
+                    ))}</tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60">
+                    {product.stores.map((s, i) => (
+                      <tr key={i} className="hover:bg-slate-800/30 transition-colors">
+                        <td className="px-3 py-2 text-slate-200">{s.store}</td>
+                        <td className="px-3 py-2 text-slate-400">{s.branch || <span className="text-slate-600">—</span>}</td>
+                        <td className="px-3 py-2 text-slate-400">{s.location || <span className="text-slate-600">—</span>}</td>
+                        <td className="px-3 py-2 text-slate-400">{STORE_TYPES.find(t => t.value === s.storeType)?.label || <span className="text-slate-600">—</span>}</td>
+                        <td className="px-3 py-2 text-right font-mono text-slate-300">{s.stock ?? <span className="text-slate-600">—</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -399,6 +428,7 @@ function EditModal({
   const [segment, setSegment] = useState(product.segment || "");
   const [status, setStatus] = useState(getStatus(product));
   const [variants, setVariants] = useState<ProductVariant[]>(seedVariants);
+  const [storeRows, setStoreRows] = useState<StoreRow[]>(() => toStoreRows(product.stores));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -429,6 +459,8 @@ function EditModal({
   const handleSave = async () => {
     if (savingRef.current) return;
     if (!name.trim()) { setError("Product name is required."); return; }
+    const storeCheck = storesPayload(storeRows);
+    if (storeCheck.error) { setError(storeCheck.error); return; }
     savingRef.current = true;
     setSaving(true); setError("");
     try {
@@ -444,7 +476,7 @@ function EditModal({
       }
       const payload = {
         name: name.trim(), brand: brand.trim(), category: category.trim(), segment, status,
-        ...imageFields, variants: cleaned,
+        ...imageFields, variants: cleaned, stores: storeCheck.stores,
       };
       const result = await catalogRequest<{ product: Product; possibleDuplicates: string[] }>(
         '/' + encodeURIComponent(product.id), 'PATCH',
@@ -573,6 +605,8 @@ function EditModal({
             )}
           </div>
 
+          <StoresEditor rows={storeRows} onChange={setStoreRows} disabled={saving} />
+
           {error && (
             <div className="rounded-lg bg-red-500/10 border border-red-500/25 px-4 py-2.5 text-xs text-red-400">
               {error}
@@ -617,6 +651,7 @@ function AddProductModal({
   const [category, setCategory] = useState("");
   const [segment, setSegment] = useState("");
   const [variants, setVariants] = useState<ProductVariant[]>([{ flavor: "", size: "" }]);
+  const [storeRows, setStoreRows] = useState<StoreRow[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -647,6 +682,8 @@ function AddProductModal({
   const handleAdd = async () => {
     if (creating.current) return;
     if (!name.trim()) { setError("Product name is required."); return; }
+    const storeCheck = storesPayload(storeRows);
+    if (storeCheck.error) { setError(storeCheck.error); return; }
     creating.current = true;
     setSaving(true); setError("");
     try {
@@ -658,7 +695,8 @@ function AddProductModal({
         const cleaned = variants.map(({ _file, ...rest }) => rest);
         const key = crypto.randomUUID();
         createAttempt.current = { uid: user.uid, key,
-          product: { name: name.trim(), brand: brand.trim(), category: category.trim(), segment, variants: cleaned, image_url },
+          product: { name: name.trim(), brand: brand.trim(), category: category.trim(), segment, variants: cleaned, image_url,
+            ...(storeCheck.stores.length ? { stores: storeCheck.stores } : {}) },
           ...(imageFile ? { media: { uid: user.uid, key, file: imageFile } } : {}) };
       }
       setPendingCreate(true);
@@ -809,6 +847,8 @@ function AddProductModal({
               <p className="text-[10px] text-slate-600 mt-1.5 ml-0.5">* Expiration Date applies to perishable/medicine categories only.</p>
             )}
           </div>
+
+          <StoresEditor rows={storeRows} onChange={setStoreRows} disabled={saving} />
 
           {error && (
             <div className="rounded-lg bg-red-500/10 border border-red-500/25 px-4 py-2.5 text-xs text-red-400">

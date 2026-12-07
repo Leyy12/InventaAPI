@@ -135,15 +135,16 @@ Current state: smoke and load tests were run. The deployed 20-user test from the
 
 ## E. Data and business features
 
-### 8. More specific inventory data
-- [ ] Add store-level data: store name, branch and location
-- [ ] Add store type: supermarket, convenience, pharmacy, hardware, membership/warehouse store
-- [ ] Make brand a filterable field (`?brand=`), plus a brand list endpoint
-- [ ] Add filters by store and by store type (`?store=`, `?store_type=membership`)
-- [ ] Add stock per store or branch, if available
-- [ ] Update the product contract, CSV import and admin catalog forms
-- [ ] Add a database migration with indexes on brand and store
-- [ ] Update the docs and playground examples
+### 8. More specific inventory data: done, see [inventory-data.md](inventory-data.md)
+- [x] Add store-level data: store name, branch and location (`stores` on each product, up to 50)
+- [x] Add store type: supermarket, convenience, pharmacy, hardware, membership/warehouse store (common spellings accepted)
+- [x] Make brand a filterable field (`?brand=`), plus a brand list endpoint (`GET /daas/v1/brands`); `brand` is now sent with each product
+- [x] Add filters by store and by store type (`?store=`, `?store_type=membership`), plus a store list endpoint (`GET /daas/v1/stores`)
+- [x] Add stock per store or branch (`stock` on each store entry)
+- [x] Update the product contract, CSV import (one store per row) and admin catalog forms (Stores section, "Sold at" table; merging duplicates keeps every store)
+- [x] Add a database migration with indexes on brand and store (`20261207000000_product_brand_store_indexes.sql`)
+- [x] Update the docs and playground examples
+- [ ] Release: apply the migration to the Supabase project; add store data to the catalog (admin form or CSV)
 
 ### 9. Pay-as-you-go subscription
 - [ ] Set the pricing model, for example ₱X per 1,000 requests and/or per product variant, with no monthly fee

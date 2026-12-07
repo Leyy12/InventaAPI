@@ -23,7 +23,18 @@ const proMaxExample = {
     ],
     pagination: { page: 1, perPage: 1, total: 1, totalPages: 1, hasNextPage: false, nextPage: null },
   },
-  products: [{ id: 'abc123', name: '555 Sardines', segment: 'Grocery', category: 'Canned Goods', variants: ['…8 variants…'] }],
+  products: [{ id: 'abc123', name: '555 Sardines', brand: '555', segment: 'Grocery', category: 'Canned Goods', variants: ['…8 variants…'],
+    stores: [{ store: 'SM Supermarket', branch: 'Makati', location: 'Makati City', storeType: 'supermarket', stock: 120 },
+      { store: 'S&R', branch: 'BGC', storeType: 'membership', stock: 300 }] }],
+};
+const storesExample = {
+  success: true,
+  status: 'success',
+  meta: { count: 2, segment: null },
+  stores: [
+    { store: 'S&R', branch: 'BGC', location: null, storeType: 'membership', products: 14 },
+    { store: 'SM Supermarket', branch: 'Makati', location: 'Makati City', storeType: 'supermarket', products: 52 },
+  ],
 };
 
 export default function DocsPage() {
@@ -82,6 +93,9 @@ export default function DocsPage() {
       <ul className="list-disc pl-5 space-y-1">
         <li><code>segment</code>: <code>Grocery</code>, <code>Pharmacy</code> or <code>Hardware</code> returns only that segment&apos;s products. Useful with a Pro Max key, which holds all three: each of your stores can ask for just its own products and use only what it needs.</li>
         <li><code>q</code> (or <code>search</code>): search product text.</li>
+        <li><code>brand</code>: only this brand, for example <code>brand=Nestlé</code>. Matches the whole name, ignoring upper and lower case.</li>
+        <li><code>store</code>: only products sold at this store, for example <code>store=SM Supermarket</code> (whole name, any case).</li>
+        <li><code>store_type</code>: only products sold at this kind of store: <code>supermarket</code>, <code>convenience</code>, <code>pharmacy</code>, <code>hardware</code> or <code>membership</code> (warehouse clubs). With <code>store</code> or <code>store_type</code>, each product&apos;s <code>stores</code> list shows only the stores that matched.</li>
         <li><code>page</code> and <code>perPage</code>: page through large catalogs. Follow <code>meta.pagination</code>. Both must be whole numbers of 1 or more; a page past the end returns no products (<code>hasNextPage: false</code>).</li>
       </ul>
       <pre className={code}>{`GET /daas/v1/catalog?segment=Grocery
@@ -94,7 +108,21 @@ x-api-key: YOUR_API_KEY`}</pre>
         <li><code>quotaLimited</code> and <code>quotaMessage</code>: present when the allowance ran out and the response was cut short.</li>
       </ul>
       <pre className={code}>{JSON.stringify(proMaxExample, null, 2)}</pre>
+      <p>Each product has <code>brand</code> and <code>stores</code>: where it is sold, as <code>store</code>, <code>branch</code>, <code>location</code>, <code>storeType</code> and <code>stock</code> (that store&apos;s count). Any of these except <code>store</code> may be missing, and <code>stores</code> is an empty list when no store is recorded.</p>
       <p className="text-xs text-slate-400">Illustrative Pro Max response. Exact messages and optional metadata vary. There is no DaaS /products/:id route; use search above. <code>GET /daas/v1/health</code> is a health check, not a product request.</p>
+    </section>
+
+    <section className={card}>
+      <h2 className={h2}>GET /daas/v1/brands and GET /daas/v1/stores</h2>
+      <p>The brands, and the stores (each branch separately), in your key&apos;s catalog, with how many of your products each has. Use them to fill a brand or store picker, then call <code>/daas/v1/catalog?brand=…</code> or <code>?store=…</code>.</p>
+      <ul className="list-disc pl-5 space-y-1">
+        <li>Optional <code>segment</code>: only that segment. Any other query parameter is refused with <code>400 UNKNOWN_FIELD</code>.</li>
+        <li>Each call counts as a request but sends no products, so it uses none of the monthly product allowance.</li>
+      </ul>
+      <pre className={code}>{`GET /daas/v1/stores
+x-api-key: YOUR_API_KEY`}</pre>
+      <pre className={code}>{JSON.stringify(storesExample, null, 2)}</pre>
+      <p className="text-xs text-slate-400">Illustrative response. <code>/daas/v1/brands</code> returns <code>brands</code>: <code>{"{ brand, products }"}</code> for each brand.</p>
     </section>
 
     <section className={card}>
@@ -123,7 +151,7 @@ x-api-key: YOUR_API_KEY`}</pre>
         <li><code>403 UPGRADE_REQUIRED</code>: no active Trial or paid plan. <code>403 CONSUMER_BLOCKED</code>: the key owner blocked this website or app. Other <code>403</code>: account, plan or product scope denied.</li>
         <li><code>429</code>: the monthly product allowance is used up, or too many requests from one IP address ({daasIp} per minute). Respect the reset time in <code>quota</code> or the <code>Retry-After</code> header.</li>
         <li>503 with QUOTA_CUTOVER_PENDING: paid account activation hold. Other <code>500</code>/<code>503</code>: server or verification unavailable.</li>
-        <li><code>400</code>: a bad request. <code>INVALID_PAGE</code> (page or perPage not a whole number of 1 or more), <code>INVALID_SEGMENT</code> (not Grocery, Pharmacy or Hardware), <code>INVALID_JSON</code>, <code>UNKNOWN_FIELD</code> (a field the endpoint does not accept; the response lists the allowed fields), or a malformed sale or date range. <code>404 NOT_FOUND</code>: no such endpoint. <code>409</code>: conflicting sale reference.</li>
+        <li><code>400</code>: a bad request. <code>INVALID_PAGE</code> (page or perPage not a whole number of 1 or more), <code>INVALID_SEGMENT</code> (not Grocery, Pharmacy or Hardware), <code>INVALID_STORE_TYPE</code> (not one of the five store types), <code>INVALID_BRAND</code> / <code>INVALID_STORE</code> (over 120 characters), <code>INVALID_JSON</code>, <code>UNKNOWN_FIELD</code> (a field the endpoint does not accept; the response lists the allowed fields), or a malformed sale or date range. <code>404 NOT_FOUND</code>: no such endpoint. <code>409</code>: conflicting sale reference.</li>
       </ul>
       <p className="font-semibold text-white">When creating keys or adding products</p>
       <ul className="list-disc pl-5 space-y-1">

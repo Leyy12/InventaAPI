@@ -25,12 +25,12 @@ It empties the tables it uses at the start, so it can be run again and again. At
 the end it prints the accuracy:
 
 ```
-API accuracy: 378/378 checks passed (100.00%)
+API accuracy: 438/438 checks passed (100.00%)
 ```
 
 | What is checked | How |
 |---|---|
-| Output matches the database | For every product returned: `id`, `name`, `segment`, `category`, `description`, `tags`, `sku`, `size` and every variant (SKU, size, flavor, stock), compared with the stored row. Prices are never sent by the Product API, and the test checks that none appear. |
+| Output matches the database | For every product returned: `id`, `name`, `brand`, `stores` (store, branch, location, type, stock), `segment`, `category`, `description`, `tags`, `sku`, `size` and every variant (SKU, size, flavor, stock), compared with the stored row. Prices are never sent by the Product API, and the test checks that none appear. |
 | Each key gets only its own products | The set of IDs returned equals the key's linked, visible products, no more and no less. `meta.total` and `meta.count` agree. Key A never sees key B's products. |
 | Segment scoping | A Trial account only gets its own segment's products. `?segment=` on a Pro Max key returns exactly that segment's products. |
 | Variant selection | A key that selected one variant gets only that variant. |
@@ -50,6 +50,7 @@ The same test run against the code before this change (commit `3090e54`):
 |---|---|---|
 | Before | 356 / 374 | 95.19% |
 | After | 378 / 378 | 100.00% |
+| After item 8 (brand and stores also compared) | 438 / 438 | 100.00% |
 
 The data itself was already correct: every field matched the database, scoping was
 right and no concurrent update was lost. The 18 failures were all in how requests

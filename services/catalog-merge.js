@@ -15,8 +15,8 @@
 // explicit, audited transfer; a normal edit/delete keeps them reserved forever).
 // Customers' API keys that used a removed product are pointed at the kept one, with
 // the same sizes selected.
-import { productIdentityKeys, withoutPrices } from './product-contract.js';
-import { catalogError, identityId, reservationIntegrityError, reservationIntegrityProblems, validateCatalogProduct } from './catalog-contract.js';
+import { productIdentityKeys, projectStores, withoutPrices } from './product-contract.js';
+import { catalogError, identityId, mergeStoreLists, reservationIntegrityError, reservationIntegrityProblems, validateCatalogProduct } from './catalog-contract.js';
 import { auditCatalog } from './catalog-audit.js';
 import { readCatalog, requireCatalogAdmin } from './catalog-writer.js';
 
@@ -101,6 +101,10 @@ export function mergeProductData(keeper, duplicates, { name, brand, keeperId = '
     sku: keeper.sku ?? '', variants, image_url: mainImage };
   if (keeper.image_asset_id) input.image_asset_id = keeper.image_asset_id;
   if (keeper.status) input.status = keeper.status;
+  // Stores of every merged product are kept; the kept product's values win.
+  let stores = [];
+  for (const data of [keeper, ...duplicates.map(item => item.data)]) stores = mergeStoreLists(stores, projectStores(data.stores)) ?? stores;
+  if (stores.length) input.stores = stores;
   return { input, selectionMap };
 }
 

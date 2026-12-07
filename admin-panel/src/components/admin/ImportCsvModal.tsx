@@ -158,8 +158,12 @@ export default function ImportCsvModal({ onClose, onImported, onFinished }:
     URL.revokeObjectURL(url);
   };
   const downloadTemplate = () => {
-    const csv = 'name,brand,segment,category,size,flavor,sku,image_url\n'
-      + '"Sample Item","Sample Brand","Grocery","Snacks","330ml","Original","SAMPLE-330","https://example.com/sample.jpg"';
+    // One store per row: a product sold in two stores is two rows with the same SKU.
+    // The store columns are optional; store_type is supermarket, convenience, pharmacy,
+    // hardware or membership.
+    const csv = 'name,brand,segment,category,size,flavor,sku,image_url,store,branch,location,store_type,store_stock\n'
+      + '"Sample Item","Sample Brand","Grocery","Snacks","330ml","Original","SAMPLE-330","https://example.com/sample.jpg","Sample Supermarket","Makati","Makati City","supermarket","120"\n'
+      + '"Sample Item","Sample Brand","Grocery","Snacks","330ml","Original","SAMPLE-330","https://example.com/sample.jpg","Sample Warehouse Club","BGC","Taguig City","membership","300"';
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     Object.assign(document.createElement('a'), { href: url, download: 'import_template.csv' }).click();
     URL.revokeObjectURL(url);
