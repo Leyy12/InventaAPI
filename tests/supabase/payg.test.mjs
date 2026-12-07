@@ -8,7 +8,7 @@
 //   TEST_DATABASE_URL=postgres://postgres@localhost:5433/inventa_test node --test tests/supabase/payg.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PAYG_TOP_UPS, PRO_PURCHASE, matchesPurchase, purchaseForIntent } from '../../services/payment-contract.js';
+import { PAYG_TOP_UPS, PRO_PURCHASE, matchesPurchase, purchaseForIntent, PaymentError } from '../../services/payment-contract.js';
 import { checkoutPayload } from '../../services/paymongo-checkout.js';
 import { createPaymentHandlers } from '../../services/payment-checkout.js';
 import { fulfillPayment } from '../../services/payment-webhook.js';
@@ -349,6 +349,24 @@ test('a checkout that PayMongo cannot confirm as closed and unpaid is never repl
   assert.ok(topUp.statusCode >= 400);
   assert.equal(topUp.body.code, 'CHECKOUT_REVIEW');
   assert.notEqual(env.db.read(`payment_orders/${ORDER}`).state, 'superseded');
+});
+
+// PayMongo refusing the site's own key (HTTP 401) is a setup fault: the customer is
+// told payments are unavailable, and the old checkout is kept, not replaced.
+test('PayMongo rejecting the API key reads as "payments unavailable", not a checkout problem', async () => {
+  const env = shop();
+  await invoke(env.payment.checkout, { body: { plan: 'pro' } });
+  const logged = [];
+  const next = createPaymentHandlers({ getDb: () => env.db, verifyIdToken: async () => ({ uid: 'owner' }), getConfig: () => config,
+    clock: () => NOW, newOrderId: () => 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', report: entry => logged.push(entry),
+    expireSession: async () => { const error = new PaymentError(503, 'CHECKOUT_PROVIDER_READ', 'x'); error.providerStatus = 401; throw error; },
+    createSession: async () => { throw new Error('must not create'); } });
+  const topUp = await invoke(next.checkout, { body: { plan: 'payg_100' } });
+  assert.equal(topUp.statusCode, 503);
+  assert.equal(topUp.body.code, 'PAYMENT_PROVIDER_AUTH');
+  assert.match(topUp.body.error, /temporarily unavailable/);
+  assert.notEqual(env.db.read(`payment_orders/${ORDER}`).state, 'superseded');
+  assert.ok(logged.some(entry => entry.providerStatus === 401 && entry.reason === 'CHECKOUT_PROVIDER_READ'), 'the support log names the 401');
 });
 
 // Checkouts left open under old prices (Pro at ₱1,499, the ₱5 live test price) no

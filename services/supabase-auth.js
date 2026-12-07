@@ -42,6 +42,7 @@ export const MFA_ENROLLMENT_REQUIRED = 'auth/mfa-enrollment-required';
 // onVerified(claims) runs once per newly checked token (security alerts: new devices);
 // it is bounded in time and its failures are ignored.
 export function createSupabaseAuth({ url, publishableKey, secretKey, query, findProfileByEmail, mfaRequiredFor = async () => false,
+  emailSecondFactor = async () => false,
   onVerified = null, request = globalThis.fetch, now = () => Date.now() }) {
   const base = String(url || '').replace(/\/+$/u, '');
   const configured = () => {
@@ -110,7 +111,11 @@ export function createSupabaseAuth({ url, publishableKey, secretKey, query, find
     }
     if (!allowPendingMfa) {
       if (claims.mfa_enrolled && claims.aal !== 'aal2') throw authError(MFA_REQUIRED, 'Enter the code from your authenticator app to continue.');
-      if (claims.mfa_required && !claims.mfa_enrolled) throw authError(MFA_ENROLLMENT_REQUIRED, 'This account must set up two-factor authentication.');
+      // An admin without an authenticator app confirms each sign-in with an emailed code
+      // (services/mfa-email.js); the confirmation belongs to this sign-in session only.
+      if (claims.mfa_required && !claims.mfa_enrolled && !(claims.email_mfa ||= !!await emailSecondFactor(claims))) {
+        throw authError(MFA_ENROLLMENT_REQUIRED, 'This account must confirm sign-in with a code.');
+      }
     }
     return claims;
   }
@@ -212,6 +217,13 @@ export function getAuth() {
       if (String(process.env.ADMIN_MFA_REQUIRED ?? 'true').trim().toLowerCase() === 'false') return false;
       const { rows } = await query(`select lower(trim(data->>'role')) as role from public.users where id = $1 limit 1`, [claims.uid]);
       return rows[0]?.role === 'admin';
+    },
+    // Sign-in sessions confirmed with an emailed code (services/mfa-email.js).
+    emailSecondFactor: async claims => {
+      if (!claims.session_id) return false;
+      const { rows } = await query(`select data from public.mfa_email_codes where id = $1 limit 1`, [claims.session_id]);
+      const { emailConfirmedSession } = await import('./mfa-email.js');
+      return emailConfirmedSession(rows[0]?.data, { uid: claims.uid, sessionId: claims.session_id });
     },
     findProfileByEmail: async email => {
       const normalized = String(email || '').trim().toLowerCase();

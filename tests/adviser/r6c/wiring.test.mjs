@@ -7,7 +7,9 @@ test('both deployed payment routes receive explicit PAYMONGO_MODE', () => {
   for (const path of ['routes/checkout.js', 'routes/webhooks.js']) {
     assert.match(read(path), /paymentConfiguration\(\{ mode: process\.env\.PAYMONGO_MODE/);
   }
-  assert.match(read('routes/webhooks.js'), /if \(process.env.NODE_ENV === 'production' && process.env.VERCEL_ENV !== 'preview'\) getConfig\(\)/);
+  // Checked at startup, but a payment misconfiguration is reported, not fatal:
+  // it must never take sign-in and the catalog down with it.
+  assert.match(read('routes/webhooks.js'), /if \(process.env.NODE_ENV === 'production' && process.env.VERCEL_ENV !== 'preview'\) \{\s*try \{ getConfig\(\); \} catch/);
 });
 test('capstone template keeps production runtime with explicit sandbox mode and placeholder test key', () => {
   const env = read('.env.example');

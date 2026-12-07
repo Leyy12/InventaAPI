@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { signInWithEmailAndPassword, signOut, type User } from "@/lib/supabase-auth";
 import MfaCodeStep from "./MfaCodeStep";
-import { doc, getDocFromServer } from "@/lib/data/data-client";
+import { doc, getDocFromServer, DataError } from "@/lib/data/data-client";
 import { auth, db } from "@/lib/supabase/config";
 import { useRouter } from "next/navigation";
 import { KeyRound, Mail, AlertCircle, CheckCircle2, Loader2, Eye, EyeOff, MailCheck, ShieldCheck } from "lucide-react";
@@ -97,6 +97,14 @@ export default function LoginForm({ onComplete, onStart, pendingPlan, onOpenSubs
     await continueLogin(user);
   };
 
+  // Admins sign in at the Admin app. It may live on this same domain under /admin
+  // (the proxy serves it there), so only the exact current page counts as a loop.
+  const openAdminApp = () => {
+    const adminUrl = adminLoginDestination(process.env.NEXT_PUBLIC_ADMIN_APP_ORIGIN, window.location.hostname);
+    if (adminUrl && adminUrl !== `${window.location.origin}${window.location.pathname}`) window.location.replace(adminUrl);
+    else { setError('Use the separate Admin application. Contact the operator for its address.'); setLoading(false); }
+  };
+
   // After the password (and, when it is on, the two-factor code) was accepted.
   const continueLogin = async (user: User, notice = "") => {
     setLoading(true);
@@ -104,7 +112,17 @@ export default function LoginForm({ onComplete, onStart, pendingPlan, onOpenSubs
       console.log("[LOGIN] User authenticated:", user.email);
 
       // 2. Get the user's role from their profile
-      const userDoc = await getDocFromServer(doc(db, "users", user.uid));
+      let userDoc;
+      try { userDoc = await getDocFromServer(doc(db, "users", user.uid)); }
+      catch (cause) {
+        // Only admin accounts must use two-factor sign-in, and the API refuses their
+        // profile read until it is set up: send them to the Admin app, which does that.
+        if (cause instanceof DataError && ['mfa-enrollment-required', 'mfa-required'].includes(cause.code)) {
+          openAdminApp();
+          return;
+        }
+        throw cause;
+      }
       if (auth.currentUser !== user) throw new Error('Session ended during login. Please try again.');
       const userData = userDoc.data();
       const role = profileRole(userData ?? null);
@@ -120,9 +138,7 @@ export default function LoginForm({ onComplete, onStart, pendingPlan, onOpenSubs
 
       // 3. Check if admin
       if (role === "admin") {
-        const adminUrl = adminLoginDestination(process.env.NEXT_PUBLIC_ADMIN_APP_ORIGIN, window.location.hostname);
-        if (adminUrl && new URL(adminUrl).origin !== window.location.origin) window.location.replace(adminUrl);
-        else setError('Use the separate Admin application. Contact the operator for its address.');
+        openAdminApp();
         return;
       }
 

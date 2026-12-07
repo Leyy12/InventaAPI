@@ -7,6 +7,7 @@ import { doc, getDocFromServer, DataError } from "@/lib/data/data-client";
 import { useAdminAuth } from "@/lib/supabase/admin-auth-context";
 import MfaCodeStep from "@/components/auth/MfaCodeStep";
 import MfaSetup from "@/components/auth/MfaSetup";
+import EmailCodeStep from "@/components/auth/EmailCodeStep";
 import { profileRole } from '../../../../services/auth-navigation';
 import { auth, db } from "@/lib/supabase/config";
 import { useRouter } from "next/navigation";
@@ -20,7 +21,8 @@ export default function AdminLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   // Two-factor sign-in: "code" asks for the authenticator code; "enroll" makes an
   // admin without one set it up (the API refuses admin sessions without it).
-  const [step, setStep] = useState<"password" | "code" | "enroll">("password");
+  // "email" (the default for admins without an app) confirms the sign-in with a code sent by email.
+  const [step, setStep] = useState<"password" | "code" | "enroll" | "email">("password");
   const [notice, setNotice] = useState("");
   const { retryVerification } = useAdminAuth();
   const router = useRouter();
@@ -67,7 +69,7 @@ export default function AdminLoginPage() {
       try { userDoc = await getDocFromServer(doc(db, "users", user.uid)); }
       catch (cause) {
         if (cause instanceof DataError && cause.code === "mfa-enrollment-required") {
-          setStep("enroll"); setLoading(false);
+          setStep("email"); setLoading(false);
           return;
         }
         throw cause;
@@ -152,11 +154,27 @@ export default function AdminLoginPage() {
             />
           )}
 
+          {step === "email" && (
+            <EmailCodeStep
+              onVerified={() => {
+                // Same person, confirmed sign-in: re-check the session, then continue.
+                retryVerification();
+                if (auth.currentUser) void afterSignIn(auth.currentUser);
+                else fail(new Error("Session ended during sign-in."));
+              }}
+              onUseApp={() => setStep("enroll")}
+              onCancel={() => { void auth.signOut(); setStep("password"); setNotice(""); }}
+            />
+          )}
+
           {step === "enroll" && (
             <div className="space-y-4">
               <div className="p-4 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-sm text-indigo-200">
                 <p className="font-semibold text-white">Set up two-factor authentication</p>
                 <p className="mt-1">Admin accounts must enter a code from an authenticator app at every sign-in.</p>
+                <button type="button" onClick={() => setStep("email")} className="mt-2 text-xs underline text-indigo-300 hover:text-white">
+                  Use a code sent to my email instead
+                </button>
               </div>
               <MfaSetup
                 onComplete={() => {
